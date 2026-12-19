@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
+  <title>EFB Universal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">EFB Universal <span class="tag">fase 0</span></div>
+    <div class="aircraft" id="aircraft">—</div>
+    <div class="status" id="status" data-state="connecting">
+      <span class="dot"></span><span id="status-text">Conectando…</span>
+    </div>
+    <button id="fullscreen" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+  </header>
+
+  <main class="grid">
+    <section class="tile"><h2>IAS</h2><p><span id="ias">—</span><small>kt</small></p></section>
+    <section class="tile"><h2>Altitud</h2><p><span id="alt">—</span><small>ft</small></p></section>
+    <section class="tile"><h2>Rumbo</h2><p><span id="hdg">—</span><small>°M</small></p></section>
+    <section class="tile"><h2>Vel. vertical</h2><p><span id="vs">—</span><small>fpm</small></p></section>
+    <section class="tile"><h2>Vel. suelo</h2><p><span id="gs">—</span><small>kt</small></p></section>
+    <section class="tile"><h2>Peso</h2><p><span id="weight">—</span><small>kg</small></p></section>
+    <section class="tile wide"><h2>Posición</h2><p class="pos"><span id="pos">—</span></p></section>
+    <section class="tile"><h2>Fase</h2><p class="phase"><span id="ground">—</span></p></section>
+  </main>
+
+  <footer>Proyecto no oficial, sin relación con Laminar Research. No usar para navegación real.</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
