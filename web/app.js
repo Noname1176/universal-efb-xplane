@@ -37,6 +37,13 @@
     $('aircraft').textContent = s.aircraft || '—';
     $('ias').textContent = fmt(s.iasKt);
     $('alt').textContent = fmt(s.altFt);
+    // Altitud QNH: la que marcaría el altímetro con el QNH real puesto
+    // (unos 27 ft por hPa de diferencia con el reglaje actual).
+    const baroOk = Number.isFinite(s.baroHpa) && s.baroHpa > 800;
+    const qnhOk = Number.isFinite(s.qnhHpa);
+    $('alt-baro').textContent = baroOk ? `Altímetro en ${fmt(s.baroHpa)} hPa` : '';
+    $('alt-qnh').textContent = baroOk && qnhOk ? fmt(s.altFt + (s.qnhHpa - s.baroHpa) * 27.3) : '—';
+    $('qnh-live').textContent = qnhOk ? `QNH ${fmt(s.qnhHpa)} hPa` : '';
     $('hdg').textContent = Number.isFinite(s.hdgMag) ? String(Math.round(s.hdgMag) % 360 || 360).padStart(3, '0') : '—';
     $('vs').textContent = fmt(s.vsFpm);
     $('gs').textContent = fmt(s.gsKt);
