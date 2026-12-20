@@ -182,5 +182,7 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 
 .error { margin: 20px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--bad); color: var(--bad); }
 
-.inputs .row.total { justify-content: space-between; align-items: center; flex-wrap: wrap; }
-.inputs .row.total p { margin: 10px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.inputs output.sum {
+  font-size: 17px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums;
+  background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px;
+}

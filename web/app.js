@@ -129,6 +129,7 @@
       f.fuel.value = Math.round(fuel);
     }
     out('fuel-label').textContent = isTo ? 'Combustible (kg)' : 'Combustible al aterrizar (kg)';
+    out('tow-label').textContent = isTo ? 'TOW (kg)' : 'LW (kg)';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
@@ -222,8 +223,8 @@
         thrustMode: f.thrust.value, rwy,
       };
       const zfw = num(f.empty.value) + (num(f.payload.value) || 0);
-      out('total').textContent = inp.weightKg > 0
-        ? `ZFW ${fmt(zfw)} kg · Peso al ${isTo ? 'despegue' : 'aterrizaje'} ${fmt(inp.weightKg)} kg` : '';
+      out('zfw').textContent = zfw > 0 ? fmt(zfw) : '—';
+      out('tow').textContent = inp.weightKg > 0 ? fmt(inp.weightKg) : '—';
       if (!(inp.weightKg > 0)) missing.push('peso vacío');
       if (!Number.isFinite(inp.oatC)) missing.push('temperatura');
       if (!(inp.qnhHpa > 800)) missing.push('QNH');
