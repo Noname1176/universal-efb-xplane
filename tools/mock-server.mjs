@@ -2,7 +2,8 @@
 // Servidor de pruebas sin X-Plane: sirve web/ y envía datos simulados por
 // WebSocket con el mismo formato que el plugin.
 //
-//   node tools/mock-server.mjs [puerto]     (por defecto 8320)
+//   node tools/mock-server.mjs [puerto]           A330 parado en LEMD (por defecto)
+//   node tools/mock-server.mjs [puerto] --vuelo   C172 volando un circuito
 //
 // Sin dependencias: implementa solo lo mínimo de WebSocket (RFC 6455) para
 // enviar mensajes de texto al navegador.
@@ -14,13 +15,41 @@ import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 
-const port = Number(process.argv[2] ?? 8320);
+const args = process.argv.slice(2);
+const flying = args.includes('--vuelo');
+const port = Number(args.find((a) => /^\d+$/.test(a)) ?? 8320);
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+// Aeropuertos de prueba, con el mismo formato que GET /api/airport del plugin.
+const rw = (name, headingTrue, toraM, ldaM = toraM, widthM = 60) => ({ name, headingTrue, toraM, ldaM, widthM, surface: 1 });
+const airports = {
+  LEMD: { icao: 'LEMD', name: 'Adolfo Suarez Madrid Barajas', elevFt: 1998, lat: 40.4936, lon: -3.5668,
+    runways: [rw('18L', 181.2, 3500), rw('36R', 1.2, 3500, 3100), rw('18R', 181.0, 4349, 3949), rw('36L', 1.0, 4349),
+      rw('14L', 142.8, 3500), rw('32R', 322.8, 3500), rw('14R', 142.9, 4100, 3700), rw('32L', 322.9, 4100)] },
+  LEBL: { icao: 'LEBL', name: 'Barcelona El Prat', elevFt: 13, lat: 41.2971, lon: 2.0785,
+    runways: [rw('06L', 65.6, 3352), rw('24R', 245.6, 3352, 2900), rw('06R', 65.6, 2660, 2440, 45), rw('24L', 245.6, 2660, 2540, 45),
+      rw('02', 21.6, 2528, 2528, 45), rw('20', 201.6, 2528, 2528, 45)] },
+  LEPA: { icao: 'LEPA', name: 'Palma de Mallorca', elevFt: 27, lat: 39.5517, lon: 2.7388,
+    runways: [rw('06L', 59.7, 3270, 3000, 45), rw('24R', 239.7, 3270, 3270, 45), rw('06R', 59.7, 3000, 3000, 45), rw('24L', 239.7, 3000, 2700, 45)] },
+};
+
+// A330-200 parado en LEMD, con viento del norte.
+function parked() {
+  const t = (Date.now() - t0) / 1000;
+  return {
+    type: 'state', valid: true, simTime: t, aircraft: 'A332',
+    lat: 40.4719, lon: -3.5626, elevFt: 1998, altFt: 2010, iasKt: 0, gsKt: 0, hdgMag: 359, hdgTrue: 358,
+    vsFpm: 0, weightKg: 209327, fuelKg: 60000, payloadKg: 29000, onGround: true,
+    oatC: 18, qnhHpa: 1018, windDirTrue: 340, windKt: 12,
+    acf: { vso: 108, vs: 135, mtowKg: 242000, emptyKg: 120000, engines: 2, engineType: 5, maxThrust: 316000, maxPower: 0 },
+  };
+}
 
 // Vuelo simulado: un circuito alrededor de LEMD.
 const t0 = Date.now();
 function state() {
+  if (!flying) return parked();
   const t = (Date.now() - t0) / 1000;
   const angle = t / 120 * 2 * Math.PI;
   return {
@@ -29,7 +58,9 @@ function state() {
     altFt: 4500 + 300 * Math.sin(angle * 2), iasKt: 105 + 5 * Math.sin(t / 7),
     gsKt: 112 + 6 * Math.sin(t / 9), hdgMag: ((angle * 180 / Math.PI) + 90) % 360,
     vsFpm: 300 * 2 * Math.cos(angle * 2) * (2 * Math.PI / 120) * 60, weightKg: 1050 - t * 0.01,
-    onGround: false,
+    onGround: false, hdgTrue: ((angle * 180 / Math.PI) + 90) % 360, elevFt: 4500,
+    oatC: 6, qnhHpa: 1013, windDirTrue: 270, windKt: 8,
+    acf: { vso: 40, vs: 48, mtowKg: 1111, emptyKg: 767, engines: 1, engineType: 0, maxThrust: 0, maxPower: 119000 },
   };
 }
 
@@ -47,6 +78,12 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/state') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify(state()));
+  }
+  if (url.pathname === '/api/airport') {
+    const icao = url.searchParams.get('icao')?.toUpperCase();
+    const a = icao ? airports[icao] : airports.LEMD;
+    res.writeHead(a ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(a ? { ...a, distanceNm: icao ? null : 0.8 } : { error: 'not_found' }));
   }
   const rel = normalize(url.pathname === '/' ? '/index.html' : url.pathname);
   if (rel.includes('..')) { res.writeHead(400); return res.end(); }

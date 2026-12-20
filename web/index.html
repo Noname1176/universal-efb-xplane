@@ -9,7 +9,12 @@
 </head>
 <body>
   <header>
-    <div class="brand">EFB Universal <span class="tag">fase 0</span></div>
+    <div class="brand">EFB Universal</div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="live" aria-selected="true">En vivo</button>
+      <button role="tab" data-view="takeoff">Despegue</button>
+      <button role="tab" data-view="landing">Aterrizaje</button>
+    </nav>
     <div class="aircraft" id="aircraft">—</div>
     <div class="status" id="status" data-state="connecting">
       <span class="dot"></span><span id="status-text">Conectando…</span>
@@ -17,7 +22,7 @@
     <button id="fullscreen" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
   </header>
 
-  <main class="grid">
+  <main id="view-live" class="view grid">
     <section class="tile"><h2>IAS</h2><p><span id="ias">—</span><small>kt</small></p></section>
     <section class="tile"><h2>Altitud</h2><p><span id="alt">—</span><small>ft</small></p></section>
     <section class="tile"><h2>Rumbo</h2><p><span id="hdg">—</span><small>°M</small></p></section>
@@ -28,8 +33,77 @@
     <section class="tile"><h2>Fase</h2><p class="phase"><span id="ground">—</span></p></section>
   </main>
 
+  <!-- Despegue y aterrizaje comparten el mismo formulario; app.js lo rellena
+       según la pestaña. -->
+  <template id="perf-template">
+    <div class="perf">
+      <form class="inputs" autocomplete="off">
+        <fieldset>
+          <legend>Aeropuerto y pista</legend>
+          <div class="row">
+            <label>Aeropuerto<input name="icao" maxlength="7" placeholder="ICAO" autocapitalize="characters"></label>
+            <button type="button" data-action="nearest">Más cercano</button>
+          </div>
+          <p class="hint" data-out="airport"></p>
+          <label>Pista<select name="rwy"></select></label>
+          <label>Estado de la pista
+            <select name="wet"><option value="0">Seca</option><option value="1">Mojada</option></select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Condiciones</legend>
+          <div class="row">
+            <label>Viento (° verd.)<input name="windDir" type="number" inputmode="numeric" min="0" max="360"></label>
+            <label>Velocidad (kt)<input name="windKt" type="number" inputmode="numeric" min="0" max="99"></label>
+          </div>
+          <div class="row">
+            <label>Temperatura (°C)<input name="oat" type="number" inputmode="numeric" min="-60" max="60"></label>
+            <label>QNH (hPa)<input name="qnh" type="number" inputmode="numeric" min="900" max="1100"></label>
+          </div>
+          <button type="button" data-action="sim-weather">Leer clima del simulador</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Avión</legend>
+          <div class="row">
+            <label>Peso (kg)<input name="weight" type="number" inputmode="numeric" min="0"></label>
+            <button type="button" data-action="sim-weight">Peso actual</button>
+          </div>
+          <label>Flaps<select name="flaps"></select></label>
+          <label data-only="takeoff">Empuje
+            <select name="thrust"><option value="auto">Reducido si cabe</option><option value="toga">Máximo</option></select>
+          </label>
+          <label data-only="landing">Frenada<select name="brake"></select></label>
+          <details>
+            <summary>Datos del avión</summary>
+            <p class="hint" data-out="acf"></p>
+            <div class="row">
+              <label>Pérdida limpio (kt)<input name="ovVs" type="number" inputmode="numeric"></label>
+              <label>Pérdida aterrizaje (kt)<input name="ovVso" type="number" inputmode="numeric"></label>
+            </div>
+            <label>Peso máximo al despegue (kg)<input name="ovMtow" type="number" inputmode="numeric"></label>
+            <p class="hint">Déjalos vacíos para usar los de X-Plane. Se guardan para este avión.</p>
+          </details>
+        </fieldset>
+      </form>
+
+      <section class="results">
+        <div class="speeds" data-out="speeds"></div>
+        <dl class="facts" data-out="facts"></dl>
+        <div class="runway-bar" data-out="bar"><div class="fill"></div><span></span></div>
+        <ul class="warnings" data-out="warnings"></ul>
+        <p class="hint">Cálculo aproximado, solo para simulación.</p>
+      </section>
+    </div>
+  </template>
+
+  <main id="view-takeoff" class="view" hidden></main>
+  <main id="view-landing" class="view" hidden></main>
+
   <footer>Proyecto no oficial, sin relación con Laminar Research. No usar para navegación real.</footer>
 
+  <script src="perf.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

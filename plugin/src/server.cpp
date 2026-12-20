@@ -2,9 +2,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <limits>
 #include <memory>
 #include <thread>
 
+#include "apt_db.h"
 #include "httplib.h"
 #include "sim_data.h"
 
@@ -29,6 +31,35 @@ bool server_start(const std::string &web_root, int port) {
     svr->Get("/api/state", [](const httplib::Request &, httplib::Response &res) {
         res.set_header("Cache-Control", "no-store");
         res.set_content(to_json(sim_data_latest()), "application/json");
+    });
+
+    // Airport and runways: /api/airport?icao=LEMD, or the nearest one to the
+    // aircraft without icao. 503 while apt.dat is still being read.
+    svr->Get("/api/airport", [](const httplib::Request &req, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        const AptDbState st = apt_db_state();
+        if (st != AptDbState::Ready) {
+            res.status = 503;
+            res.set_content(st == AptDbState::Loading ? "{\"error\":\"loading\"}"
+                                                      : "{\"error\":\"no_data\"}",
+                            "application/json");
+            return;
+        }
+        Airport a;
+        double dist = std::numeric_limits<double>::quiet_NaN();
+        bool found;
+        if (req.has_param("icao")) {
+            found = apt_db_find(req.get_param_value("icao"), a);
+        } else {
+            const SimSnapshot s = sim_data_latest();
+            found = s.valid && apt_db_nearest(s.latitude_deg, s.longitude_deg, a, &dist);
+        }
+        if (!found) {
+            res.status = 404;
+            res.set_content("{\"error\":\"not_found\"}", "application/json");
+            return;
+        }
+        res.set_content(to_json(a, dist), "application/json");
     });
 
     svr->WebSocket("/ws", [](const httplib::Request &, httplib::ws::WebSocket &ws) {

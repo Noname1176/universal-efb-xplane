@@ -35,6 +35,8 @@ EFB (Electronic Flight Bag) moderna, de código abierto y gratuita para X-Plane 
 
 Fase 0: prototipo del puente de datos entre el simulador y la app. Instrucciones para probarlo en [docs/fase-0.md](docs/fase-0.md).
 
+Cálculo aproximado de despegue y aterrizaje: [docs/despegue-aterrizaje.md](docs/despegue-aterrizaje.md).
+
 ### Licencia
 
 [MIT](LICENSE). El proyecto se escribe desde cero; AviTab se usa solo como referencia de ideas, sin reutilizar su código.
@@ -75,6 +77,8 @@ A modern, free and open-source EFB (Electronic Flight Bag) for X-Plane 12.
 ### Status
 
 Phase 0: prototype of the data bridge between the simulator and the app. How to try it (in Spanish): [docs/fase-0.md](docs/fase-0.md).
+
+Approximate takeoff and landing performance (in Spanish): [docs/despegue-aterrizaje.md](docs/despegue-aterrizaje.md).
 
 ### License
 

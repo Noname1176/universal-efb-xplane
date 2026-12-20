@@ -1,0 +1,74 @@
+# Cálculo de despegue y aterrizaje
+
+La EFB tiene dos pestañas nuevas, **Despegue** y **Aterrizaje**. Cada una
+calcula las velocidades y la pista necesaria con el peso, el clima y la pista
+que lee de X-Plane. Todos los campos se pueden corregir a mano.
+
+> Es un cálculo aproximado, sin tablas del fabricante. Sirve para simulación,
+> no para volar de verdad.
+
+## Qué muestra
+
+**Despegue**: V1, VR y V2 (las avionetas solo VR), flaps, empuje (reducido
+con su temperatura supuesta o FLEX, o máximo), carrera en tierra, distancia
+hasta 35 ft (50 ft en avionetas), pista necesaria y pista disponible.
+
+**Aterrizaje**: VREF y VAPP, flaps, frenada, distancia de aterrizaje, la misma
+con un 15 % de margen, la distancia de despacho (×1,67 seca, ×1,92 mojada) y la
+pista disponible.
+
+En los dos: viento de cara o de cola y cruzado, altitud de presión, una barra
+con el porcentaje de pista que se usa y avisos (no cabe, margen justo, viento
+de cola o cruzado fuerte, peso por encima del máximo, pista sin pavimentar).
+
+Los pesos y las distancias se muestran sin punto de miles (209327 kg).
+
+## De dónde salen los datos
+
+| Dato | Origen |
+| --- | --- |
+| Peso | `sim/flightmodel/weight/m_total` (botón **Peso actual**) |
+| Temperatura, QNH, viento | Clima de X-Plane en el avión (botón **Leer clima del simulador**). El viento es en grados verdaderos, como lo da X-Plane. |
+| Pistas | `apt.dat` de X-Plane: primero los paquetes de *Custom Scenery* en el orden de `scenery_packs.ini`, luego los aeropuertos globales. El plugin los lee en segundo plano al arrancar; tarda unos segundos. |
+| Velocidades de pérdida, peso máximo, motores, empuje | Datos de Plane Maker del avión cargado (`acf_Vs`, `acf_Vso`, `acf_m_max`, `acf_en_type`, `acf_tmax`, `acf_pmax`) |
+
+Si un avión de terceros trae valores raros en Plane Maker, abre **Datos del
+avión** y corrige la velocidad de pérdida o el peso máximo. Se guarda para ese
+avión en la tablet.
+
+## Cómo calcula
+
+- **Velocidades**: la pérdida en configuración de despegue se interpola entre
+  la pérdida limpia y la de aterrizaje según los flaps, y se escala con la raíz
+  del peso. V2 = 1,2 × pérdida, VR unos nudos por debajo de V2, V1 entre VR − 8
+  y VR según el margen de pista (5 kt menos en pista mojada). VREF = 1,3 ×
+  pérdida de aterrizaje; VAPP = VREF + un tercio del viento de cara (entre 5 y
+  15 kt), o VREF + 10 kt en avionetas.
+- **Distancias**: física sencilla (velocidad verdadera de despegue al cuadrado
+  entre dos veces la aceleración media). La aceleración sale del empuje o la
+  potencia por peso, corregida por altitud y temperatura, y está ajustada con
+  cifras de manual del A330, B737, ATR 72 y C172. Solo cuenta la mitad del
+  viento de cara y 1,5 veces el de cola.
+- **Empuje reducido** (solo reactores): la temperatura supuesta más alta con
+  la que la pista necesaria todavía cabe, sin bajar más del 25 % de empuje.
+- Flaps y frenada usan los nombres de la cabina en Airbus, B737 y otros
+  Boeing; en el resto, mínimos/medios/máximos.
+
+## Probar sin X-Plane
+
+```
+node tools/mock-server.mjs           # A330 parado en LEMD
+node tools/mock-server.mjs --vuelo   # C172 volando, como en la fase 0
+node tools/test-perf.mjs             # pruebas del cálculo
+```
+
+El servidor de pruebas conoce LEMD, LEBL y LEPA.
+
+## Pendiente
+
+- Comprobar en X-Plane 12 que el viento, la temperatura y el QNH coinciden con
+  los del simulador (algunos datarefs cambiaron de nombre entre XP11 y XP12;
+  el plugin prueba varios).
+- Peso máximo al aterrizaje y centro de gravedad (trim), que X-Plane no da de
+  forma fiable.
+- Perfiles con datos reales para los aviones más usados.

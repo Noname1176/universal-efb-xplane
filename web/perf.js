@@ -1,0 +1,280 @@
+// EFB Universal - cálculo aproximado de despegue y aterrizaje.
+//
+// No hay tablas del fabricante: el modelo parte de lo que da X-Plane (peso,
+// velocidades de pérdida y empuje de Plane Maker, clima y pista) y aplica
+// física sencilla con márgenes habituales. Sirve para simulación, no para
+// volar de verdad. Todas las funciones son puras para poder probarlas en Node.
+
+(function (root) {
+  'use strict';
+
+  const G = 9.80665;
+  const KT = 0.514444;          // m/s por nudo
+  const FT = 0.3048;            // m por pie
+
+  // --- Atmósfera -----------------------------------------------------------
+
+  function pressureAltitudeFt(elevFt, qnhHpa) {
+    return elevFt + (1013.25 - qnhHpa) * 27;
+  }
+
+  function isaTempC(paFt) {
+    return 15 - 1.98 * paFt / 1000;
+  }
+
+  // delta: presión relativa, sigma: densidad relativa.
+  function atmosphere(paFt, oatC) {
+    const delta = Math.pow(1 - 6.8756e-6 * paFt, 5.2559);
+    const theta = (oatC + 273.15) / 288.15;
+    return { delta, theta, sigma: delta / theta };
+  }
+
+  function windComponents(windDirTrue, windKt, rwyHeadingTrue) {
+    const a = (windDirTrue - rwyHeadingTrue) * Math.PI / 180;
+    return { head: windKt * Math.cos(a), cross: windKt * Math.sin(a) };
+  }
+
+  // Normas habituales: solo cuenta la mitad del viento de cara y 1,5 veces
+  // el de cola.
+  const factoredWind = (head) => (head >= 0 ? 0.5 * head : 1.5 * head);
+
+  // --- Avión ---------------------------------------------------------------
+
+  // acf_en_type de X-Plane: 0-1 pistón, 2 turbohélice, 3 eléctrico,
+  // 4 reactor de bajo bypass, 5 de alto bypass, 8 turbina de eje fijo.
+  function category(engineType, mtowKg) {
+    if (engineType === 4 || engineType === 5) return 'jet';
+    if (engineType === 2 || engineType === 8) return 'turboprop';
+    if (engineType === 0 || engineType === 1 || engineType === 3) return 'piston';
+    return mtowKg > 20000 ? 'jet' : 'piston';
+  }
+
+  // Nombres de flaps y frenos según la familia, para que coincidan con la cabina.
+  function family(icao) {
+    const s = String(icao || '').toUpperCase();
+    if (/^A3[0-5]\d|^A2\d\d|^BCS/.test(s)) return 'airbus';
+    if (/^B73|^B3\dM|^B37/.test(s)) return 'b737';
+    if (/^B7[4-8]|^B77|^B78/.test(s)) return 'boeing';
+    return 'generic';
+  }
+
+  const LABELS = {
+    airbus: { to: ['1+F', '2', '3'], ldg: ['3', 'FULL'], brake: ['LO', 'MED', 'MAX'], flex: 'FLEX' },
+    b737: { to: ['1', '5', '15'], ldg: ['30', '40'], brake: ['2', '3', 'MAX'], flex: 'Temp. supuesta' },
+    boeing: { to: ['5', '15', '20'], ldg: ['25', '30'], brake: ['2', '3', 'MAX'], flex: 'Temp. supuesta' },
+    generic: { to: ['Mínimos', 'Medios', 'Máximos de despegue'], ldg: ['Intermedios', 'Completos'], brake: ['Suave', 'Media', 'Máxima'], flex: 'Empuje reducido' },
+  };
+
+  const DEFAULT_STALL = { piston: [48, 40], turboprop: [110, 90], jet: [140, 110] };
+
+  // Junta los datos de X-Plane con los que el usuario haya corregido.
+  function aircraftModel(acf, icao, overrides = {}) {
+    acf = acf || {};
+    const mtow = overrides.mtowKg || acf.mtowKg || 0;
+    const cat = category(acf.engineType, mtow);
+    const warnings = [];
+    let vs = overrides.vs || acf.vs || 0;
+    let vso = overrides.vso || acf.vso || 0;
+    if (!(vs > 20)) {
+      vs = DEFAULT_STALL[cat][0];
+      warnings.push('El avión no indica su velocidad de pérdida: uso un valor típico. Revísalo en «Datos del avión».');
+    }
+    if (!(vso > 20) || vso > vs) vso = Math.min(vs, vso > 20 ? vso : vs * 0.8);
+
+    // Empuje estático por peso al MTOW. X-Plane no deja claro si acf_tmax va
+    // en N o en lbf, así que nos quedamos con la lectura que sea creíble.
+    const engines = acf.engines > 0 ? acf.engines : (cat === 'piston' ? 1 : 2);
+    let tw = 0;
+    let pw = 0;
+    if (cat === 'jet') {
+      const n = (engines * (acf.maxThrust || 0)) / ((mtow || 1) * G);
+      if (n > 0.12 && n < 0.8) tw = n;
+      else if (n * 4.448 > 0.12 && n * 4.448 < 0.8) tw = n * 4.448;
+      else tw = acf.engineType === 4 ? 0.35 : 0.28;
+    } else {
+      const p = (engines * (acf.maxPower || 0)) / (mtow || 1); // W/kg
+      if (p > 30 && p < 400) pw = p;
+      else if (p * 745.7 > 30 && p * 745.7 < 400) pw = p * 745.7;
+      else pw = cat === 'turboprop' ? 170 : 100;
+    }
+    if (overrides.tw) tw = overrides.tw;
+
+    const fam = family(icao);
+    return { cat, fam, labels: LABELS[fam], vs, vso, mtow, engines, tw, pw, warnings };
+  }
+
+  // --- Despegue --------------------------------------------------------------
+
+  const TO_FLAP_FRACTION = [0.3, 0.5, 0.7];  // de la pérdida limpia a la de aterrizaje
+
+  function takeoffSpeeds(m, weightKg, flapIndex) {
+    const k = TO_FLAP_FRACTION[flapIndex] ?? 0.5;
+    const vsTo = (m.vs - k * (m.vs - m.vso)) * Math.sqrt(weightKg / (m.mtow || weightKg));
+    if (m.cat === 'piston') {
+      const vr = 1.15 * vsTo;
+      return { vsTo, vr, vlof: vr, v2: null };
+    }
+    const v2 = 1.2 * vsTo;
+    const vr = Math.max(1.08 * vsTo, v2 - (m.cat === 'jet' ? 4 : 3));
+    return { vsTo, vr, vlof: vr + 3, v2 };
+  }
+
+  // Aceleración media en la carrera (m/s²). Calibrada a ojo con A330, B737,
+  // ATR 72 y C172 en sus manuales: no es exacta, pero da el orden correcto.
+  function meanAccel(m, weightKg, atm, tempC, isaC, vlofTasMs) {
+    const wRatio = (m.mtow || weightKg) / weightKg;
+    if (m.cat === 'jet') {
+      // Motores con régimen plano hasta ISA+15; por encima pierden ~0,8 %/°C.
+      const tref = isaC + 15;
+      const fTemp = tempC > tref ? 1 - 0.008 * (tempC - tref) : 1;
+      const thrust = m.tw * wRatio * fTemp * Math.pow(atm.delta, 0.8);
+      return { a: G * (0.6 * thrust - 0.02), fTemp };
+    }
+    const power = m.pw * wRatio * (m.cat === 'turboprop' ? Math.pow(atm.sigma, 0.7) : atm.sigma);
+    const thrust = (0.55 * power) / (0.7 * vlofTasMs) / G;  // T/W medio con hélice
+    return { a: G * (0.55 * thrust - 0.02), fTemp: 1 };
+  }
+
+  function takeoffRun(m, inp, sp, tempC) {
+    const pa = pressureAltitudeFt(inp.elevFt, inp.qnhHpa);
+    const atm = atmosphere(pa, tempC);
+    const isaC = isaTempC(pa);
+    const wind = windComponents(inp.windDirTrue, inp.windKt, inp.rwy.headingTrue);
+    const vlofTas = (sp.vlof * KT) / Math.sqrt(atm.sigma);
+    const gs = Math.max(1, vlofTas - factoredWind(wind.head) * KT);
+    const { a, fTemp } = meanAccel(m, inp.weightKg, atm, tempC, isaC, vlofTas);
+    const roll = a > 0.05 ? (gs * gs) / (2 * a) : Infinity;
+    const tod = roll * (m.cat === 'jet' ? 1.15 : m.cat === 'turboprop' ? 1.2 : 1.75);
+    // Aviones de transporte: 115 % de la distancia con todos los motores.
+    const todr = m.cat === 'piston' ? tod : tod * 1.15;
+    return { pa, isaC, atm, wind, roll, tod, todr, fTemp };
+  }
+
+  function computeTakeoff(m, inp) {
+    const warnings = [...m.warnings];
+    const sp = takeoffSpeeds(m, inp.weightKg, inp.flapIndex);
+    const tora = inp.rwy.toraM;
+    let run = takeoffRun(m, inp, sp, inp.oatC);
+    let thrust = { mode: 'TOGA', tempC: null };
+
+    // Empuje reducido: la temperatura supuesta más alta con la que todavía
+    // cabe en la pista, sin reducir más del 25 % (límite habitual).
+    if (m.cat === 'jet' && inp.thrustMode !== 'toga' && run.todr <= tora) {
+      const tmin = Math.max(Math.ceil(inp.oatC) + 1, Math.ceil(run.isaC + 15));
+      let best = null;
+      for (let t = tmin; t <= run.isaC + 15 + 31; t++) {
+        const r = takeoffRun(m, inp, sp, t);
+        if (r.todr > tora || r.fTemp < 0.75) break;
+        best = { t, r };
+      }
+      if (best) {
+        thrust = { mode: 'FLEX', tempC: best.t };
+        run = best.r;
+      }
+    }
+
+    const ratio = run.todr / tora;
+    let v1 = null;
+    if (sp.v2 !== null) {
+      // Con pista de sobra V1 baja hacia la mitad del margen; en el límite, V1 = VR.
+      let cut = ratio >= 1 ? 0 : Math.min(8, (1 - ratio) * 20);
+      if (inp.wet) cut += 5;
+      v1 = Math.max(0.9 * sp.vr, sp.vr - cut);
+    }
+
+    if (inp.weightKg > m.mtow && m.mtow > 0) warnings.push('El peso supera el máximo al despegue del avión.');
+    if (ratio > 1) warnings.push('No cabe: la distancia necesaria es mayor que la pista disponible.');
+    else if (ratio > 0.9) warnings.push('Margen de pista muy justo.');
+    windWarnings(m, run.wind, warnings);
+    if (inp.rwy.surface && ![1, 2].includes(inp.rwy.surface)) warnings.push('Pista no pavimentada: la distancia real será mayor.');
+
+    return {
+      v1: v1 === null ? null : Math.round(v1),
+      vr: Math.round(sp.vr),
+      v2: sp.v2 === null ? null : Math.round(sp.v2),
+      flaps: m.labels.to[inp.flapIndex],
+      thrust: thrust.mode === 'FLEX' ? `${m.labels.flex} ${thrust.tempC} °C` : (m.cat === 'jet' ? 'TOGA' : 'Potencia máxima'),
+      flexTempC: thrust.tempC,
+      rollM: run.roll,
+      todM: run.tod,
+      requiredM: run.todr,
+      availableM: tora,
+      ratio,
+      headKt: run.wind.head,
+      crossKt: run.wind.cross,
+      pressureAltFt: run.pa,
+      warnings,
+    };
+  }
+
+  // --- Aterrizaje ------------------------------------------------------------
+
+  const DECEL = {                 // m/s² por nivel de frenada (baja, media, máxima)
+    jet: [1.7, 3.0, 4.5],
+    turboprop: [1.5, 2.5, 3.5],
+    piston: [1.0, 1.5, 2.2],
+  };
+  const WET_DECEL_MAX = 2.4;
+
+  function computeLanding(m, inp) {
+    const warnings = [...m.warnings];
+    const w = Math.sqrt(inp.weightKg / (m.mtow || inp.weightKg));
+    const vsLd = (inp.flapIndex === 1 ? m.vso : m.vso + 0.15 * (m.vs - m.vso)) * w;
+    const vref = 1.3 * vsLd;
+    const wind = windComponents(inp.windDirTrue, inp.windKt, inp.rwy.headingTrue);
+    // Ligeros: VREF + 10 kt, como en los manuales; transporte: +1/3 del viento de cara (5 a 15 kt).
+    const add = m.cat === 'piston' ? 10 : Math.min(15, Math.max(5, wind.head / 3));
+    const vapp = vref + add;
+
+    const pa = pressureAltitudeFt(inp.elevFt, inp.qnhHpa);
+    const atm = atmosphere(pa, inp.oatC);
+    const hw = factoredWind(wind.head) * KT;
+    const appGs = Math.max(1, (vapp * KT) / Math.sqrt(atm.sigma) - hw);
+    const tdGs = Math.max(1, ((vref - 3) * KT) / Math.sqrt(atm.sigma) - hw);
+
+    // Desde 50 ft: tramo en el aire (senda de 3° y recogida), 2 s hasta frenar
+    // del todo y la carrera frenando.
+    const air = (15.24 / Math.tan(3 * Math.PI / 180)) * 0.75 + 1.5 * appGs;
+    let decel = DECEL[m.cat][inp.brakeIndex ?? 1];
+    if (inp.wet) decel = Math.min(decel, WET_DECEL_MAX * (m.cat === 'piston' ? 0.7 : 1));
+    const roll = 2 * tdGs + (tdGs * tdGs) / (2 * decel);
+    const actual = air + roll;
+    const withMargin = actual * 1.15;
+    const dispatch = actual * (inp.wet ? 1.92 : 1.67);
+    const lda = inp.rwy.ldaM;
+    const ratio = withMargin / lda;
+
+    if (ratio > 1) warnings.push('No cabe: la distancia con margen es mayor que la pista disponible.');
+    else if (ratio > 0.9) warnings.push('Margen de pista muy justo.');
+    windWarnings(m, wind, warnings);
+
+    return {
+      vref: Math.round(vref),
+      vapp: Math.round(vapp),
+      flaps: m.labels.ldg[inp.flapIndex],
+      brake: m.labels.brake[inp.brakeIndex ?? 1],
+      actualM: actual,
+      requiredM: withMargin,
+      dispatchM: dispatch,
+      availableM: lda,
+      ratio,
+      headKt: wind.head,
+      crossKt: wind.cross,
+      pressureAltFt: pa,
+      warnings,
+    };
+  }
+
+  function windWarnings(m, wind, out) {
+    if (wind.head < -10) out.push(`Viento de cola de ${Math.round(-wind.head)} kt: más de lo habitual (10 kt).`);
+    const maxCross = { jet: 35, turboprop: 30, piston: 15 }[m.cat];
+    if (Math.abs(wind.cross) > maxCross) out.push(`Viento cruzado de ${Math.round(Math.abs(wind.cross))} kt: supera el límite típico (${maxCross} kt).`);
+  }
+
+  const api = {
+    pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
+    aircraftModel, computeTakeoff, computeLanding,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.EFBPerf = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
