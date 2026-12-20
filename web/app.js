@@ -88,12 +88,17 @@
     for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'weight', 'thrust']) {
       if (saved[k] !== undefined && f[k]) f[k].value = saved[k];
     }
+    // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
+    // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
+    const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
 
     function save() {
       const v = {};
       for (const k of ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'weight', 'flaps', 'thrust', 'brake']) {
         if (f[k]) v[k] = f[k].value;
       }
+      v.followWeight = follow.weight;
+      v.followWx = follow.wx;
       store.set(saveKey, v);
       if (latest?.aircraft) {
         store.set(`efb.acf.${latest.aircraft}`, { vs: f.ovVs.value, vso: f.ovVso.value, mtowKg: f.ovMtow.value });
@@ -105,6 +110,20 @@
       if (Number.isFinite(s.windKt)) f.windKt.value = Math.round(s.windKt);
       if (Number.isFinite(s.oatC)) f.oat.value = Math.round(s.oatC);
       if (Number.isFinite(s.qnhHpa)) f.qnh.value = Math.round(s.qnhHpa);
+    }
+
+    function showFollow() {
+      out('weight-src').textContent = follow.weight ? 'Sigue el peso del simulador.' : 'Peso puesto a mano.';
+      out('wx-src').textContent = follow.wx ? 'Sigue el clima del simulador.' : 'Clima puesto a mano.';
+    }
+    showFollow();
+
+    // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
+    function syncFromSim(s) {
+      const before = [f.weight.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      if (follow.weight && Number.isFinite(s.weightKg)) f.weight.value = Math.round(s.weightKg);
+      if (follow.wx) fillWeather(s);
+      return before !== [f.weight.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
     }
 
     function setOptions(select, labels, keep) {
@@ -258,6 +277,9 @@
 
     form.addEventListener('input', (e) => {
       if (e.target.name === 'icao') return;
+      if (e.target.name === 'weight') follow.weight = false;
+      if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
+      showFollow();
       save();
       compute();
     });
@@ -267,9 +289,13 @@
     form.addEventListener('submit', (e) => e.preventDefault());
     root.querySelector('[data-action="nearest"]').addEventListener('click', () => loadAirport(''));
     root.querySelector('[data-action="sim-weather"]').addEventListener('click', () => {
+      follow.wx = true;
+      showFollow();
       if (latest?.valid) { fillWeather(latest); save(); compute(); }
     });
     root.querySelector('[data-action="sim-weight"]').addEventListener('click', () => {
+      follow.weight = true;
+      showFollow();
       if (latest?.valid) { f.weight.value = Math.round(latest.weightKg); save(); compute(); }
     });
 
@@ -283,13 +309,17 @@
           // Primera conexión: completar lo que esté vacío con datos del simulador.
           if (f.oat.value === '' || f.qnh.value === '') fillWeather(s);
           if (f.weight.value === '') f.weight.value = Math.round(s.weightKg);
+          syncFromSim(s);
           if (f.icao.value) loadAirport(f.icao.value);
           else if (isTo || s.onGround) loadAirport('');
           save();
         }
-        // Recalcular de vez en cuando por si cambian los datos del avión.
+        // Recalcular en cuanto cambian el peso o el clima, y cada segundo por
+        // si cambia algo más del avión.
+        const changed = syncFromSim(s);
+        if (changed) save();
         const now = Date.now();
-        if (now - lastCompute > 1000) { lastCompute = now; compute(); }
+        if (changed || now - lastCompute > 1000) { lastCompute = now; compute(); }
       },
     };
   }
