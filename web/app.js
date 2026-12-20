@@ -107,9 +107,6 @@
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
       store.set(saveKey, v);
-      if (latest?.aircraft) {
-        store.set(`efb.acf.${latest.aircraft}`, { vs: f.ovVs.value, vso: f.ovVso.value, mtowKg: f.ovMtow.value });
-      }
     }
 
     function fillWeather(s) {
@@ -161,10 +158,6 @@
       const sv = store.get(saveKey);
       setOptions(f.flaps, isTo ? m.labels.to : m.labels.ldg, sv.flaps ?? '1');
       setOptions(f.brake, m.labels.brake, sv.brake ?? '1');
-      const ov = store.get(`efb.acf.${s.aircraft}`);
-      f.ovVs.value = ov.vs ?? '';
-      f.ovVso.value = ov.vso ?? '';
-      f.ovMtow.value = ov.mtowKg ?? '';
     }
 
     async function loadAirport(icao) {
@@ -247,9 +240,7 @@
         return;
       }
 
-      const m = P.aircraftModel(s.acf, s.aircraft, {
-        vs: num(f.ovVs.value) || 0, vso: num(f.ovVso.value) || 0, mtowKg: num(f.ovMtow.value) || 0,
-      });
+      const m = P.aircraftModel(s.acf, s.aircraft);
       const engineName = { jet: 'reactor', turboprop: 'turbohélice', piston: 'pistón' }[m.cat];
       out('acf').textContent = `X-Plane: pérdida limpio ${fmt(s.acf?.vs)} kt, aterrizaje ${fmt(s.acf?.vso)} kt, ` +
         `peso máximo ${fmt(s.acf?.mtowKg)} kg, ${m.engines} × ${engineName}.`;
