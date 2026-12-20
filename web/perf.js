@@ -77,7 +77,7 @@
     let vso = overrides.vso || acf.vso || 0;
     if (!(vs > 20)) {
       vs = DEFAULT_STALL[cat][0];
-      warnings.push('El avión no indica su velocidad de pérdida: uso un valor típico. Revísalo en «Datos del avión».');
+      warnings.push('El avión no indica su velocidad de pérdida: uso un valor típico y las velocidades pueden no ser fiables.');
     }
     if (!(vso > 20) || vso > vs) vso = Math.min(vs, vso > 20 ? vso : vs * 0.8);
 

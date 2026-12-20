@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header>
@@ -24,7 +24,8 @@
 
   <main id="view-live" class="view grid">
     <section class="tile"><h2>IAS</h2><p><span id="ias">—</span><small>kt</small></p></section>
-    <section class="tile"><h2>Altitud</h2><p><span id="alt">—</span><small>ft</small></p></section>
+    <section class="tile"><h2>Altitud</h2><p><span id="alt">—</span><small>ft</small></p><p class="sub" id="alt-baro"></p></section>
+    <section class="tile"><h2>Altitud QNH</h2><p><span id="alt-qnh">—</span><small>ft</small></p><p class="sub" id="qnh-live"></p></section>
     <section class="tile"><h2>Rumbo</h2><p><span id="hdg">—</span><small>°M</small></p></section>
     <section class="tile"><h2>Vel. vertical</h2><p><span id="vs">—</span><small>fpm</small></p></section>
     <section class="tile"><h2>Vel. suelo</h2><p><span id="gs">—</span><small>kt</small></p></section>
@@ -86,12 +87,7 @@
           <details>
             <summary>Datos del avión</summary>
             <p class="hint" data-out="acf"></p>
-            <div class="row">
-              <label>Pérdida limpio (kt)<input name="ovVs" type="number" inputmode="numeric"></label>
-              <label>Pérdida aterrizaje (kt)<input name="ovVso" type="number" inputmode="numeric"></label>
-            </div>
-            <label>Peso máximo al despegue (kg)<input name="ovMtow" type="number" inputmode="numeric"></label>
-            <p class="hint">Déjalos vacíos para usar los de X-Plane. Se guardan para este avión.</p>
+            <p class="hint">Son los datos de Plane Maker del avión cargado.</p>
           </details>
         </fieldset>
       </form>
@@ -111,7 +107,7 @@
 
   <footer>Proyecto no oficial, sin relación con Laminar Research. No usar para navegación real.</footer>
 
-  <script src="perf.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="perf.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

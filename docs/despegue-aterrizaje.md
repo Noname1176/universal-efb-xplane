@@ -32,9 +32,8 @@ Los pesos y las distancias se muestran sin punto de miles (209327 kg).
 | Pistas | `apt.dat` de X-Plane: primero los paquetes de *Custom Scenery* en el orden de `scenery_packs.ini`, luego los aeropuertos globales. El plugin los lee en segundo plano al arrancar; tarda unos segundos. |
 | Velocidades de pérdida, peso máximo, motores, empuje | Datos de Plane Maker del avión cargado (`acf_Vs`, `acf_Vso`, `acf_m_max`, `acf_en_type`, `acf_tmax`, `acf_pmax`) |
 
-Si un avión de terceros trae valores raros en Plane Maker, abre **Datos del
-avión** y corrige la velocidad de pérdida o el peso máximo. Se guarda para ese
-avión en la tablet.
+En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
+(solo lectura).
 
 ## Cómo calcula
 
@@ -72,3 +71,10 @@ El servidor de pruebas conoce LEMD, LEBL y LEPA.
 - Peso máximo al aterrizaje y centro de gravedad (trim), que X-Plane no da de
   forma fiable.
 - Perfiles con datos reales para los aviones más usados.
+
+## Posibles mejoras
+
+- Volver a permitir corregir a mano, por avión, la velocidad de pérdida limpia,
+  la de aterrizaje y el peso máximo, para aviones de terceros que traigan
+  valores raros en Plane Maker. Se quitó para usar siempre los de Plane Maker;
+  `aircraftModel()` en `web/perf.js` ya acepta esas correcciones.

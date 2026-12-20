@@ -61,7 +61,7 @@ double read(const Ref &r, double fallback = kNaN) {
 }
 
 struct Refs {
-    Ref sim_time, lat, lon, elevation, alt_ind, ias, gs, hdg_mag, hdg_true, vs,
+    Ref sim_time, lat, lon, elevation, alt_ind, baro_set, ias, gs, hdg_mag, hdg_true, vs,
         weight, fuel, payload, on_ground;
     XPLMDataRef icao = nullptr;
     // Weather
@@ -96,6 +96,7 @@ void sim_data_init() {
     g_refs.lon = find_ref("sim/flightmodel/position/longitude");
     g_refs.elevation = find_ref({{"sim/flightmodel/position/elevation", kMToFt}});
     g_refs.alt_ind = find_ref("sim/cockpit2/gauges/indicators/altitude_ft_pilot");
+    g_refs.baro_set = find_ref({{"sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", 33.8639}});
     g_refs.ias = find_ref("sim/flightmodel/position/indicated_airspeed");
     g_refs.gs = find_ref({{"sim/flightmodel/position/groundspeed", kMpsToKt}});
     g_refs.hdg_mag = find_ref("sim/flightmodel/position/mag_psi");
@@ -143,6 +144,7 @@ void sim_data_update() {
     s.longitude_deg = read(g_refs.lon, 0.0);
     s.elevation_ft = read(g_refs.elevation, 0.0);
     s.altitude_ft = read(g_refs.alt_ind, 0.0);
+    s.baro_setting_hpa = read(g_refs.baro_set);
     s.ias_kt = read(g_refs.ias, 0.0);
     s.gs_kt = read(g_refs.gs, 0.0);
     s.heading_mag_deg = read(g_refs.hdg_mag, 0.0);
@@ -232,6 +234,7 @@ std::string to_json(const SimSnapshot &s) {
     num("lon", s.longitude_deg, 6);
     num("elevFt", s.elevation_ft, 0);
     num("altFt", s.altitude_ft, 0);
+    num("baroHpa", s.baro_setting_hpa, 1);
     num("iasKt", s.ias_kt, 1);
     num("gsKt", s.gs_kt, 1);
     num("hdgMag", s.heading_mag_deg, 1);

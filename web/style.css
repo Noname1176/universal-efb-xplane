@@ -97,6 +97,7 @@ header {
 }
 .tile p small { margin-left: 6px; font-size: 16px; color: var(--muted); font-weight: 500; }
 .tile p.pos, .tile p.phase { font-size: 26px; }
+.tile p.sub { font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 4px; }
 
 body.stale .tile p { opacity: 0.4; }
 

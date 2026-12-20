@@ -25,6 +25,7 @@ struct SimSnapshot {
     double longitude_deg = 0.0;
     double elevation_ft = 0.0;    // true elevation above mean sea level
     double altitude_ft = 0.0;     // indicated altitude (pilot side)
+    double baro_setting_hpa = 0.0;  // pilot altimeter setting
     double ias_kt = 0.0;          // indicated airspeed
     double gs_kt = 0.0;           // ground speed
     double heading_mag_deg = 0.0;

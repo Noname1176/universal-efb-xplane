@@ -37,6 +37,13 @@
     $('aircraft').textContent = s.aircraft || '—';
     $('ias').textContent = fmt(s.iasKt);
     $('alt').textContent = fmt(s.altFt);
+    // Altitud QNH: la que marcaría el altímetro con el QNH real puesto
+    // (unos 27 ft por hPa de diferencia con el reglaje actual).
+    const baroOk = Number.isFinite(s.baroHpa) && s.baroHpa > 800;
+    const qnhOk = Number.isFinite(s.qnhHpa);
+    $('alt-baro').textContent = baroOk ? `Altímetro en ${fmt(s.baroHpa)} hPa` : '';
+    $('alt-qnh').textContent = baroOk && qnhOk ? fmt(s.altFt + (s.qnhHpa - s.baroHpa) * 27.3) : '—';
+    $('qnh-live').textContent = qnhOk ? `QNH ${fmt(s.qnhHpa)} hPa` : '';
     $('hdg').textContent = Number.isFinite(s.hdgMag) ? String(Math.round(s.hdgMag) % 360 || 360).padStart(3, '0') : '—';
     $('vs').textContent = fmt(s.vsFpm);
     $('gs').textContent = fmt(s.gsKt);
@@ -100,9 +107,6 @@
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
       store.set(saveKey, v);
-      if (latest?.aircraft) {
-        store.set(`efb.acf.${latest.aircraft}`, { vs: f.ovVs.value, vso: f.ovVso.value, mtowKg: f.ovMtow.value });
-      }
     }
 
     function fillWeather(s) {
@@ -154,10 +158,6 @@
       const sv = store.get(saveKey);
       setOptions(f.flaps, isTo ? m.labels.to : m.labels.ldg, sv.flaps ?? '1');
       setOptions(f.brake, m.labels.brake, sv.brake ?? '1');
-      const ov = store.get(`efb.acf.${s.aircraft}`);
-      f.ovVs.value = ov.vs ?? '';
-      f.ovVso.value = ov.vso ?? '';
-      f.ovMtow.value = ov.mtowKg ?? '';
     }
 
     async function loadAirport(icao) {
@@ -240,9 +240,7 @@
         return;
       }
 
-      const m = P.aircraftModel(s.acf, s.aircraft, {
-        vs: num(f.ovVs.value) || 0, vso: num(f.ovVso.value) || 0, mtowKg: num(f.ovMtow.value) || 0,
-      });
+      const m = P.aircraftModel(s.acf, s.aircraft);
       const engineName = { jet: 'reactor', turboprop: 'turbohélice', piston: 'pistón' }[m.cat];
       out('acf').textContent = `X-Plane: pérdida limpio ${fmt(s.acf?.vs)} kt, aterrizaje ${fmt(s.acf?.vso)} kt, ` +
         `peso máximo ${fmt(s.acf?.mtowKg)} kg, ${m.engines} × ${engineName}.`;
