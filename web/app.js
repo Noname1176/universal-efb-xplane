@@ -9,7 +9,7 @@
   const statusText = $('status-text');
 
   const fmt = (v, digits = 0) =>
-    Number.isFinite(v) ? v.toLocaleString('es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—';
+    Number.isFinite(v) ? v.toLocaleString('es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits, useGrouping: false }) : '—';
 
   const coord = (v, pos, neg) => {
     if (!Number.isFinite(v)) return '—';
