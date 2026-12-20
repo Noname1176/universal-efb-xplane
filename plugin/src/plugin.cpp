@@ -1,7 +1,7 @@
 // EFB Universal para X-Plane - plugin entry points.
 //
-// Phase 0: read a few simulator values on X-Plane's main thread and serve
-// them, together with the web app, on the local network.
+// Reads simulator values on X-Plane's main thread and serves them, the
+// airport database and the web app on the local network.
 
 #include <cstring>
 #include <filesystem>
@@ -11,6 +11,7 @@
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
 #include "XPLMUtilities.h"
+#include "apt_db.h"
 #include "server.h"
 #include "sim_data.h"
 
@@ -18,6 +19,8 @@ namespace {
 
 constexpr int kPort = 8320;
 constexpr float kUpdateInterval = 0.1f;  // seconds
+
+std::string g_xplane_root;  // ends with a separator
 
 void log(const std::string &msg) {
     XPLMDebugString(("[UniversalEFB] " + msg + "\n").c_str());
@@ -45,14 +48,18 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     std::strcpy(desc, "Free, open-source EFB for X-Plane (unofficial).");
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     efb::sim_data_init();
+    char root[2048] = {};
+    XPLMGetSystemPath(root);
+    g_xplane_root = root;
     log(std::string("version ") + EFB_VERSION + " loaded");
     return 1;
 }
 
-PLUGIN_API void XPluginStop() {}
+PLUGIN_API void XPluginStop() { efb::apt_db_stop(); }
 
 PLUGIN_API int XPluginEnable() {
     XPLMRegisterFlightLoopCallback(flight_loop, -1.0f, nullptr);
+    efb::apt_db_start(g_xplane_root);  // reads apt.dat in the background
 
     const std::string root = web_root();
     if (!efb::server_start(root, kPort)) {

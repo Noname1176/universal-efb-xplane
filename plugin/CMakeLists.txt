@@ -50,6 +50,7 @@ FetchContent_MakeAvailable(httplib)
 add_library(UniversalEFB MODULE
   src/plugin.cpp
   src/sim_data.cpp
+  src/apt_db.cpp
   src/server.cpp)
 
 target_include_directories(UniversalEFB PRIVATE

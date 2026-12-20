@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// Comprobaciones básicas del cálculo de performance (web/perf.js).
+//   node tools/test-perf.mjs
+
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const P = createRequire(import.meta.url)('../web/perf.js');
+
+const a332 = { vso: 108, vs: 135, mtowKg: 242000, engines: 2, engineType: 5, maxThrust: 316000 };
+const c172 = { vso: 40, vs: 48, mtowKg: 1111, engines: 1, engineType: 0, maxPower: 119000 };
+const env = { elevFt: 0, qnhHpa: 1013.25, oatC: 15, windDirTrue: 0, windKt: 0, wet: false };
+const rwy = (len) => ({ headingTrue: 0, toraM: len, ldaM: len, surface: 1 });
+
+let n = 0;
+const test = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
+
+test('altitud de presión y atmósfera ISA', () => {
+  assert.equal(P.pressureAltitudeFt(0, 1013.25), 0);
+  assert.ok(Math.abs(P.pressureAltitudeFt(0, 1003.25) - 270) < 1);
+  assert.ok(Math.abs(P.atmosphere(0, 15).sigma - 1) < 1e-9);
+  assert.ok(P.atmosphere(5000, 5).sigma < 0.9);
+});
+
+test('componentes de viento', () => {
+  const w = P.windComponents(90, 20, 0);
+  assert.ok(Math.abs(w.head) < 1e-9 && Math.abs(w.cross - 20) < 1e-9);
+  assert.ok(P.windComponents(180, 10, 0).head < -9.99);
+});
+
+test('categoría y familia', () => {
+  assert.equal(P.category(5, 200000), 'jet');
+  assert.equal(P.category(0, 1000), 'piston');
+  assert.equal(P.family('A332'), 'airbus');
+  assert.equal(P.family('B738'), 'b737');
+  assert.equal(P.family('C172'), 'generic');
+});
+
+test('despegue A330: V1 ≤ VR ≤ V2 y FLEX en pista larga', () => {
+  const m = P.aircraftModel(a332, 'A332');
+  const r = P.computeTakeoff(m, { ...env, weightKg: 209000, rwy: rwy(4000), flapIndex: 1, thrustMode: 'auto' });
+  assert.ok(r.v1 <= r.vr && r.vr <= r.v2, JSON.stringify(r));
+  assert.ok(r.flexTempC > 30, `FLEX ${r.flexTempC}`);
+  assert.ok(r.requiredM <= 4000);
+});
+
+test('despegue: más peso, más pista; más altitud, más pista', () => {
+  const m = P.aircraftModel(a332, 'A332');
+  const base = { ...env, rwy: rwy(5000), flapIndex: 1, thrustMode: 'toga' };
+  const light = P.computeTakeoff(m, { ...base, weightKg: 180000 });
+  const heavy = P.computeTakeoff(m, { ...base, weightKg: 240000 });
+  const high = P.computeTakeoff(m, { ...base, weightKg: 180000, elevFt: 6000 });
+  assert.ok(heavy.requiredM > light.requiredM);
+  assert.ok(heavy.vr > light.vr);
+  assert.ok(high.requiredM > light.requiredM);
+});
+
+test('despegue: pista corta avisa y no da FLEX', () => {
+  const m = P.aircraftModel(a332, 'A332');
+  const r = P.computeTakeoff(m, { ...env, weightKg: 240000, rwy: rwy(1500), flapIndex: 1, thrustMode: 'auto' });
+  assert.equal(r.flexTempC, null);
+  assert.ok(r.ratio > 1 && r.warnings.some((w) => w.startsWith('No cabe')));
+});
+
+test('aterrizaje: VAPP ≥ VREF + 5 y la pista mojada alarga', () => {
+  const m = P.aircraftModel(a332, 'A332');
+  const base = { ...env, weightKg: 180000, rwy: rwy(3000), flapIndex: 1, brakeIndex: 2 };
+  const dry = P.computeLanding(m, base);
+  const wet = P.computeLanding(m, { ...base, wet: true });
+  assert.ok(dry.vapp >= dry.vref + 5);
+  assert.ok(wet.actualM > dry.actualM);
+});
+
+test('avioneta: sin V1/V2 y distancias del orden del manual', () => {
+  const m = P.aircraftModel(c172, 'C172');
+  const t = P.computeTakeoff(m, { ...env, weightKg: 1111, rwy: rwy(800), flapIndex: 0, thrustMode: 'auto' });
+  assert.equal(t.v1, null);
+  assert.equal(t.v2, null);
+  assert.ok(t.rollM > 150 && t.rollM < 400, `carrera ${t.rollM}`);
+  const l = P.computeLanding(m, { ...env, weightKg: 1111, rwy: rwy(800), flapIndex: 1, brakeIndex: 2 });
+  assert.ok(l.actualM > 250 && l.actualM < 600, `aterrizaje ${l.actualM}`);
+});
+
+console.log(`${n} pruebas correctas`);

@@ -1,7 +1,10 @@
 #include "sim_data.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <limits>
 #include <mutex>
 
 #include "XPLMDataAccess.h"
@@ -10,28 +13,66 @@ namespace efb {
 namespace {
 
 constexpr double kMpsToKt = 1.943844;
+constexpr double kMToFt = 3.28084;
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kPi = 3.14159265358979323846;
+
+// A dataref plus the factor that converts its value to our units. Some
+// values moved between X-Plane 11 and 12, so we try several names and keep
+// the first one that exists.
+struct Ref {
+    XPLMDataRef ref = nullptr;
+    double scale = 1.0;
+};
+
+struct Candidate {
+    const char *name;
+    double scale;
+};
+
+Ref find_ref(std::initializer_list<Candidate> candidates) {
+    for (const auto &c : candidates) {
+        if (XPLMDataRef r = XPLMFindDataRef(c.name)) return {r, c.scale};
+    }
+    return {};
+}
+
+Ref find_ref(const char *name) { return find_ref({{name, 1.0}}); }
+
+// Reads a number whatever its type; arrays give their first element.
+double read(const Ref &r, double fallback = kNaN) {
+    if (!r.ref) return fallback;
+    const XPLMDataTypeID t = XPLMGetDataRefTypes(r.ref);
+    double v = fallback;
+    if (t & xplmType_Double) {
+        v = XPLMGetDatad(r.ref);
+    } else if (t & xplmType_Float) {
+        v = XPLMGetDataf(r.ref);
+    } else if (t & xplmType_Int) {
+        v = XPLMGetDatai(r.ref);
+    } else if (t & xplmType_FloatArray) {
+        float f = 0.0f;
+        if (XPLMGetDatavf(r.ref, &f, 0, 1) == 1) v = f;
+    } else if (t & xplmType_IntArray) {
+        int i = 0;
+        if (XPLMGetDatavi(r.ref, &i, 0, 1) == 1) v = i;
+    }
+    return v * r.scale;
+}
 
 struct Refs {
-    XPLMDataRef sim_time = nullptr;
+    Ref sim_time, lat, lon, elevation, alt_ind, ias, gs, hdg_mag, hdg_true, vs,
+        weight, fuel, payload, on_ground;
     XPLMDataRef icao = nullptr;
-    XPLMDataRef lat = nullptr;
-    XPLMDataRef lon = nullptr;
-    XPLMDataRef alt_ind = nullptr;
-    XPLMDataRef ias = nullptr;
-    XPLMDataRef gs = nullptr;
-    XPLMDataRef hdg_mag = nullptr;
-    XPLMDataRef vs = nullptr;
-    XPLMDataRef weight = nullptr;
-    XPLMDataRef on_ground = nullptr;
+    // Weather
+    Ref oat, qnh, wind_x, wind_z, wind_dir, wind_speed;
+    // Aircraft
+    Ref vso, vs_clean, mtow, empty, engines, engine_type, tmax, pmax;
 };
 
 Refs g_refs;
 std::mutex g_mutex;
 SimSnapshot g_latest;
-
-float get_f(XPLMDataRef r) { return r ? XPLMGetDataf(r) : 0.0f; }
-double get_d(XPLMDataRef r) { return r ? XPLMGetDatad(r) : 0.0; }
-int get_i(XPLMDataRef r) { return r ? XPLMGetDatai(r) : 0; }
 
 std::string get_string(XPLMDataRef r) {
     if (!r) return {};
@@ -41,7 +82,112 @@ std::string get_string(XPLMDataRef r) {
     return std::string(buf, strnlen(buf, static_cast<size_t>(n)));
 }
 
-void append_escaped(std::string &out, const std::string &s) {
+double wrap360(double deg) {
+    deg = std::fmod(deg, 360.0);
+    return deg < 0 ? deg + 360.0 : deg;
+}
+
+}  // namespace
+
+void sim_data_init() {
+    g_refs.sim_time = find_ref("sim/time/total_running_time_sec");
+    g_refs.icao = XPLMFindDataRef("sim/aircraft/view/acf_ICAO");
+    g_refs.lat = find_ref("sim/flightmodel/position/latitude");
+    g_refs.lon = find_ref("sim/flightmodel/position/longitude");
+    g_refs.elevation = find_ref({{"sim/flightmodel/position/elevation", kMToFt}});
+    g_refs.alt_ind = find_ref("sim/cockpit2/gauges/indicators/altitude_ft_pilot");
+    g_refs.ias = find_ref("sim/flightmodel/position/indicated_airspeed");
+    g_refs.gs = find_ref({{"sim/flightmodel/position/groundspeed", kMpsToKt}});
+    g_refs.hdg_mag = find_ref("sim/flightmodel/position/mag_psi");
+    g_refs.hdg_true = find_ref("sim/flightmodel/position/psi");
+    g_refs.vs = find_ref("sim/flightmodel/position/vh_ind_fpm");
+    g_refs.weight = find_ref("sim/flightmodel/weight/m_total");
+    g_refs.fuel = find_ref("sim/flightmodel/weight/m_fuel_total");
+    g_refs.payload = find_ref("sim/flightmodel/weight/m_fixed");
+    g_refs.on_ground = find_ref("sim/flightmodel/failures/onground_any");
+
+    // Weather. X-Plane 12 names first, then the X-Plane 11 ones.
+    g_refs.oat = find_ref({{"sim/weather/aircraft/temperature_ambient_deg_c", 1.0},
+                           {"sim/weather/temperature_ambient_c", 1.0}});
+    g_refs.qnh = find_ref({{"sim/weather/aircraft/qnh_pas", 0.01},
+                           {"sim/weather/region/sealevel_pressure_pas", 0.01},
+                           {"sim/weather/barometer_sealevel_inhg", 33.8639}});
+    // Wind as a vector (m/s, OpenGL axes: +x east, -z north) ...
+    g_refs.wind_x = find_ref({{"sim/weather/aircraft/wind_now_x_msc", 1.0},
+                              {"sim/weather/wind_now_x_msc", 1.0}});
+    g_refs.wind_z = find_ref({{"sim/weather/aircraft/wind_now_z_msc", 1.0},
+                              {"sim/weather/wind_now_z_msc", 1.0}});
+    // ... or as direction and speed of the lowest layer.
+    g_refs.wind_dir = find_ref({{"sim/weather/aircraft/wind_direction_degt", 1.0},
+                                {"sim/weather/wind_direction_degt", 1.0}});
+    g_refs.wind_speed = find_ref({{"sim/weather/aircraft/wind_speed_kts", 1.0},
+                                  {"sim/weather/wind_speed_kt", 1.0}});
+
+    // Aircraft (Plane Maker).
+    g_refs.vso = find_ref("sim/aircraft/view/acf_Vso");
+    g_refs.vs_clean = find_ref("sim/aircraft/view/acf_Vs");
+    g_refs.mtow = find_ref("sim/aircraft/weight/acf_m_max");
+    g_refs.empty = find_ref("sim/aircraft/weight/acf_m_empty");
+    g_refs.engines = find_ref("sim/aircraft/engine/acf_num_engines");
+    g_refs.engine_type = find_ref("sim/aircraft/prop/acf_en_type");
+    g_refs.tmax = find_ref("sim/aircraft/engine/acf_tmax");
+    g_refs.pmax = find_ref("sim/aircraft/engine/acf_pmax");
+}
+
+void sim_data_update() {
+    SimSnapshot s;
+    s.valid = true;
+    s.sim_time_s = read(g_refs.sim_time, 0.0);
+    s.aircraft_icao = get_string(g_refs.icao);
+    s.latitude_deg = read(g_refs.lat, 0.0);
+    s.longitude_deg = read(g_refs.lon, 0.0);
+    s.elevation_ft = read(g_refs.elevation, 0.0);
+    s.altitude_ft = read(g_refs.alt_ind, 0.0);
+    s.ias_kt = read(g_refs.ias, 0.0);
+    s.gs_kt = read(g_refs.gs, 0.0);
+    s.heading_mag_deg = read(g_refs.hdg_mag, 0.0);
+    s.heading_true_deg = read(g_refs.hdg_true, 0.0);
+    s.vs_fpm = read(g_refs.vs, 0.0);
+    s.weight_kg = read(g_refs.weight, 0.0);
+    s.fuel_kg = read(g_refs.fuel);
+    s.payload_kg = read(g_refs.payload);
+    s.on_ground = read(g_refs.on_ground, 0.0) != 0.0;
+
+    s.oat_c = read(g_refs.oat);
+    s.qnh_hpa = read(g_refs.qnh);
+    if (!(s.qnh_hpa > 800.0 && s.qnh_hpa < 1100.0)) s.qnh_hpa = kNaN;
+
+    const double wx = read(g_refs.wind_x), wz = read(g_refs.wind_z);
+    if (std::isfinite(wx) && std::isfinite(wz)) {
+        // The vector points where the air goes; pilots want where it comes from.
+        const double to_deg = std::atan2(wx, -wz) * 180.0 / kPi;
+        s.wind_kt = std::hypot(wx, wz) * kMpsToKt;
+        s.wind_dir_true_deg = wrap360(to_deg + 180.0);
+    } else {
+        s.wind_dir_true_deg = read(g_refs.wind_dir);
+        s.wind_kt = read(g_refs.wind_speed);
+        if (std::isfinite(s.wind_dir_true_deg)) s.wind_dir_true_deg = wrap360(s.wind_dir_true_deg);
+    }
+
+    s.acf.vso_kt = read(g_refs.vso, 0.0);
+    s.acf.vs_kt = read(g_refs.vs_clean, 0.0);
+    s.acf.mtow_kg = read(g_refs.mtow, 0.0);
+    s.acf.empty_kg = read(g_refs.empty, 0.0);
+    s.acf.engines = static_cast<int>(read(g_refs.engines, 0.0));
+    s.acf.engine_type = static_cast<int>(read(g_refs.engine_type, -1.0));
+    s.acf.max_thrust_n = read(g_refs.tmax, 0.0);
+    s.acf.max_power_w = read(g_refs.pmax, 0.0);
+
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_latest = std::move(s);
+}
+
+SimSnapshot sim_data_latest() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_latest;
+}
+
+void json_append_string(std::string &out, const std::string &s) {
     out += '"';
     for (char c : s) {
         if (c == '"' || c == '\\') {
@@ -58,62 +204,58 @@ void append_escaped(std::string &out, const std::string &s) {
     out += '"';
 }
 
-}  // namespace
-
-void sim_data_init() {
-    g_refs.sim_time = XPLMFindDataRef("sim/time/total_running_time_sec");
-    g_refs.icao = XPLMFindDataRef("sim/aircraft/view/acf_ICAO");
-    g_refs.lat = XPLMFindDataRef("sim/flightmodel/position/latitude");
-    g_refs.lon = XPLMFindDataRef("sim/flightmodel/position/longitude");
-    g_refs.alt_ind = XPLMFindDataRef("sim/cockpit2/gauges/indicators/altitude_ft_pilot");
-    g_refs.ias = XPLMFindDataRef("sim/flightmodel/position/indicated_airspeed");
-    g_refs.gs = XPLMFindDataRef("sim/flightmodel/position/groundspeed");
-    g_refs.hdg_mag = XPLMFindDataRef("sim/flightmodel/position/mag_psi");
-    g_refs.vs = XPLMFindDataRef("sim/flightmodel/position/vh_ind_fpm");
-    g_refs.weight = XPLMFindDataRef("sim/flightmodel/weight/m_total");
-    g_refs.on_ground = XPLMFindDataRef("sim/flightmodel/failures/onground_any");
-}
-
-void sim_data_update() {
-    SimSnapshot s;
-    s.valid = true;
-    s.sim_time_s = get_f(g_refs.sim_time);
-    s.aircraft_icao = get_string(g_refs.icao);
-    s.latitude_deg = get_d(g_refs.lat);
-    s.longitude_deg = get_d(g_refs.lon);
-    s.altitude_ft = get_f(g_refs.alt_ind);
-    s.ias_kt = get_f(g_refs.ias);
-    s.gs_kt = get_f(g_refs.gs) * kMpsToKt;
-    s.heading_mag_deg = get_f(g_refs.hdg_mag);
-    s.vs_fpm = get_f(g_refs.vs);
-    s.weight_kg = get_f(g_refs.weight);
-    s.on_ground = get_i(g_refs.on_ground) != 0;
-
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_latest = std::move(s);
-}
-
-SimSnapshot sim_data_latest() {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    return g_latest;
+void json_append_number(std::string &out, double v, int decimals) {
+    if (!std::isfinite(v)) {
+        out += "null";
+        return;
+    }
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.*f", decimals, v);
+    out += buf;
 }
 
 std::string to_json(const SimSnapshot &s) {
-    char num[512];
-    std::snprintf(num, sizeof(num),
-                  "\"simTime\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"altFt\":%.0f,"
-                  "\"iasKt\":%.1f,\"gsKt\":%.1f,\"hdgMag\":%.1f,\"vsFpm\":%.0f,"
-                  "\"weightKg\":%.0f,\"onGround\":%s",
-                  s.sim_time_s, s.latitude_deg, s.longitude_deg, s.altitude_ft,
-                  s.ias_kt, s.gs_kt, s.heading_mag_deg, s.vs_fpm, s.weight_kg,
-                  s.on_ground ? "true" : "false");
-    std::string out = "{\"type\":\"state\",\"valid\":";
+    std::string out;
+    out.reserve(640);
+    auto num = [&out](const char *key, double v, int decimals) {
+        out += ",\"";
+        out += key;
+        out += "\":";
+        json_append_number(out, v, decimals);
+    };
+    out += "{\"type\":\"state\",\"valid\":";
     out += s.valid ? "true" : "false";
     out += ",\"aircraft\":";
-    append_escaped(out, s.aircraft_icao);
-    out += ',';
-    out += num;
-    out += '}';
+    json_append_string(out, s.aircraft_icao);
+    num("simTime", s.sim_time_s, 2);
+    num("lat", s.latitude_deg, 6);
+    num("lon", s.longitude_deg, 6);
+    num("elevFt", s.elevation_ft, 0);
+    num("altFt", s.altitude_ft, 0);
+    num("iasKt", s.ias_kt, 1);
+    num("gsKt", s.gs_kt, 1);
+    num("hdgMag", s.heading_mag_deg, 1);
+    num("hdgTrue", s.heading_true_deg, 1);
+    num("vsFpm", s.vs_fpm, 0);
+    num("weightKg", s.weight_kg, 0);
+    num("fuelKg", s.fuel_kg, 0);
+    num("payloadKg", s.payload_kg, 0);
+    out += ",\"onGround\":";
+    out += s.on_ground ? "true" : "false";
+    num("oatC", s.oat_c, 1);
+    num("qnhHpa", s.qnh_hpa, 1);
+    num("windDirTrue", s.wind_dir_true_deg, 0);
+    num("windKt", s.wind_kt, 1);
+    out += ",\"acf\":{\"vso\":";
+    json_append_number(out, s.acf.vso_kt, 1);
+    num("vs", s.acf.vs_kt, 1);
+    num("mtowKg", s.acf.mtow_kg, 0);
+    num("emptyKg", s.acf.empty_kg, 0);
+    num("engines", s.acf.engines, 0);
+    num("engineType", s.acf.engine_type, 0);
+    num("maxThrust", s.acf.max_thrust_n, 0);
+    num("maxPower", s.acf.max_power_w, 0);
+    out += "}}";
     return out;
 }
 

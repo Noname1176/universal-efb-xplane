@@ -36,3 +36,10 @@ jobs:
           name: UniversalEFB-${{ matrix.name }}
           path: dist/
           if-no-files-found: error
+
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Performance calculator tests
+        run: node tools/test-perf.mjs
