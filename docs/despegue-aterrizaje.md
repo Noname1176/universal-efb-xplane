@@ -27,7 +27,7 @@ Los pesos y las distancias se muestran sin punto de miles (209327 kg).
 
 | Dato | Origen |
 | --- | --- |
-| Peso | `sim/flightmodel/weight/m_total` (botón **Peso actual**) |
+| ZFW y combustible | ZFW = `m_total` − `m_fuel_total`; combustible = `m_fuel_total` (botón **Peso del simulador**). El peso usado es ZFW + combustible; en Aterrizaje, el combustible es el previsto al aterrizar. |
 | Temperatura, QNH, viento | Clima de X-Plane en el avión (botón **Leer clima del simulador**). El viento es en grados verdaderos, como lo da X-Plane. |
 | Pistas | `apt.dat` de X-Plane: primero los paquetes de *Custom Scenery* en el orden de `scenery_packs.ini`, luego los aeropuertos globales. El plugin los lee en segundo plano al arrancar; tarda unos segundos. |
 | Velocidades de pérdida, peso máximo, motores, empuje | Datos de Plane Maker del avión cargado (`acf_Vs`, `acf_Vso`, `acf_m_max`, `acf_en_type`, `acf_tmax`, `acf_pmax`) |
