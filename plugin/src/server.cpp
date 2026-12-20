@@ -26,7 +26,9 @@ bool server_start(const std::string &web_root, int port) {
 
     auto svr = std::make_unique<httplib::Server>();
 
-    if (!svr->set_mount_point("/", web_root)) return false;
+    // no-cache: the browser may keep the files but must check with us (ETag)
+    // before using them, so the tablet never mixes old and new versions.
+    if (!svr->set_mount_point("/", web_root, {{"Cache-Control", "no-cache"}})) return false;
 
     svr->Get("/api/state", [](const httplib::Request &, httplib::Response &res) {
         res.set_header("Cache-Control", "no-store");

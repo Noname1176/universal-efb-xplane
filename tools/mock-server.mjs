@@ -89,7 +89,7 @@ const server = createServer(async (req, res) => {
   if (rel.includes('..')) { res.writeHead(400); return res.end(); }
   try {
     const body = await readFile(join(webRoot, rel));
-    res.writeHead(200, { 'Content-Type': types[extname(rel)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': types[extname(rel)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(body);
   } catch {
     res.writeHead(404); res.end('Not found');

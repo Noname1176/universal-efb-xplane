@@ -43,7 +43,9 @@
     $('weight').textContent = fmt(s.weightKg);
     $('pos').textContent = `${coord(s.lat, 'N', 'S')}  ${coord(s.lon, 'E', 'W')}`;
     $('ground').textContent = s.onGround ? 'En tierra' : 'En vuelo';
-    for (const p of panels) p.onState(s);
+    for (const p of panels) {
+      try { p.onState(s); } catch (err) { console.error(err); }
+    }
   }
 
   // --- Pestañas --------------------------------------------------------------
@@ -292,7 +294,21 @@
     };
   }
 
-  const panels = P ? [PerfPanel('takeoff'), PerfPanel('landing')] : [];
+  let panels = [];
+  if (!P) {
+    for (const k of ['takeoff', 'landing']) {
+      $(`view-${k}`).innerHTML = '<p class="error">No se ha podido cargar el cálculo (perf.js). Recarga la página con Ctrl+F5.</p>';
+    }
+  } else {
+    for (const k of ['takeoff', 'landing']) {
+      try {
+        panels.push(PerfPanel(k));
+      } catch (err) {
+        $(`view-${k}`).innerHTML = '<p class="error"></p>';
+        $(`view-${k}`).firstChild.textContent = `Error al preparar la pantalla: ${err.message}`;
+      }
+    }
+  }
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------

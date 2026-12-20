@@ -179,3 +179,5 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
   .perf { grid-template-columns: 1fr; }
   .results { position: static; order: -1; }
 }
+
+.error { margin: 20px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--bad); color: var(--bad); }
