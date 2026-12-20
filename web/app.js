@@ -85,7 +85,7 @@
 
     // Restaurar lo que el usuario escribió la última vez.
     const saved = store.get(saveKey);
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'zfw', 'fuel', 'thrust']) {
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'thrust']) {
       if (saved[k] !== undefined && f[k]) f[k].value = saved[k];
     }
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
@@ -94,7 +94,7 @@
 
     function save() {
       const v = {};
-      for (const k of ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'zfw', 'fuel', 'flaps', 'thrust', 'brake']) {
+      for (const k of ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'flaps', 'thrust', 'brake']) {
         if (f[k]) v[k] = f[k].value;
       }
       v.followWeight = follow.weight;
@@ -113,23 +113,26 @@
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'Sigue el ZFW y el combustible del simulador.' : 'ZFW y combustible puestos a mano.';
+      out('weight-src').textContent = follow.weight ? 'Sigue los pesos del simulador.' : 'Pesos puestos a mano.';
       out('wx-src').textContent = follow.wx ? 'Sigue el clima del simulador.' : 'Clima puesto a mano.';
     }
     showFollow();
 
-    // ZFW = peso total menos combustible, como lo da X-Plane.
+    // X-Plane: total = vacío + pasajeros y carga (m_fixed) + combustible.
+    // El vacío se saca por diferencia para que la suma cuadre con el total.
     function fillWeight(s) {
       if (!Number.isFinite(s.weightKg)) return;
       const fuel = Number.isFinite(s.fuelKg) ? s.fuelKg : 0;
-      f.zfw.value = Math.round(s.weightKg - fuel);
+      const payload = Number.isFinite(s.payloadKg) ? s.payloadKg : 0;
+      f.empty.value = Math.round(s.weightKg - fuel - payload);
+      f.payload.value = Math.round(payload);
       f.fuel.value = Math.round(fuel);
     }
     out('fuel-label').textContent = isTo ? 'Combustible (kg)' : 'Combustible al aterrizar (kg)';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
-      const fields = () => [f.zfw.value, f.fuel.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      const fields = () => [f.empty.value, f.payload.value, f.fuel.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
       const before = fields();
       if (follow.weight) fillWeight(s);
       if (follow.wx) fillWeather(s);
@@ -212,15 +215,16 @@
       if (!s?.valid) missing.push('datos del simulador');
       if (!rwy) missing.push('aeropuerto y pista');
       const inp = {
-        weightKg: num(f.zfw.value) + (num(f.fuel.value) || 0), oatC: num(f.oat.value), qnhHpa: num(f.qnh.value),
+        weightKg: num(f.empty.value) + (num(f.payload.value) || 0) + (num(f.fuel.value) || 0), oatC: num(f.oat.value), qnhHpa: num(f.qnh.value),
         windDirTrue: num(f.windDir.value) || 0, windKt: num(f.windKt.value) || 0,
         elevFt: airport?.elevFt ?? 0, wet: f.wet.value === '1',
         flapIndex: Number(f.flaps.value || 1), brakeIndex: Number(f.brake.value || 1),
         thrustMode: f.thrust.value, rwy,
       };
+      const zfw = num(f.empty.value) + (num(f.payload.value) || 0);
       out('total').textContent = inp.weightKg > 0
-        ? `Peso al ${isTo ? 'despegue' : 'aterrizaje'}: ${fmt(inp.weightKg)} kg` : '';
-      if (!(inp.weightKg > 0)) missing.push('ZFW');
+        ? `ZFW ${fmt(zfw)} kg · Peso al ${isTo ? 'despegue' : 'aterrizaje'} ${fmt(inp.weightKg)} kg` : '';
+      if (!(inp.weightKg > 0)) missing.push('peso vacío');
       if (!Number.isFinite(inp.oatC)) missing.push('temperatura');
       if (!(inp.qnhHpa > 800)) missing.push('QNH');
       if (missing.length) {
@@ -289,7 +293,7 @@
 
     form.addEventListener('input', (e) => {
       if (e.target.name === 'icao') return;
-      if (e.target.name === 'zfw' || e.target.name === 'fuel') follow.weight = false;
+      if (['empty', 'payload', 'fuel'].includes(e.target.name)) follow.weight = false;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
       showFollow();
       save();
@@ -320,7 +324,7 @@
           filled = true;
           // Primera conexión: completar lo que esté vacío con datos del simulador.
           if (f.oat.value === '' || f.qnh.value === '') fillWeather(s);
-          if (f.zfw.value === '') fillWeight(s);
+          if (f.empty.value === '') fillWeight(s);
           syncFromSim(s);
           if (f.icao.value) loadAirport(f.icao.value);
           else if (isTo || s.onGround) loadAirport('');
