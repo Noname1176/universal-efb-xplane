@@ -25,14 +25,15 @@ EFB (Electronic Flight Bag) moderna, de código abierto y gratuita para X-Plane 
   - se empareja con un código de 6 dígitos,
   - y se reconecta sola si se cae el wifi.
 
-### Estructura prevista
+### Estructura
 
 - `plugin/`: núcleo C++ del plugin.
 - `web/`: interfaz de la EFB.
+- `tools/`: utilidades de desarrollo (servidor de pruebas sin X-Plane).
 
 ### Estado
 
-Fase 0: prototipo del puente de datos entre el simulador y la app. Todavía no es utilizable.
+Fase 0: prototipo del puente de datos entre el simulador y la app. Instrucciones para probarlo en [docs/fase-0.md](docs/fase-0.md).
 
 ### Licencia
 
@@ -65,14 +66,15 @@ A modern, free and open-source EFB (Electronic Flight Bag) for X-Plane 12.
   - pairs with a 6-digit code,
   - and reconnects on its own if Wi-Fi drops.
 
-### Planned layout
+### Layout
 
 - `plugin/`: C++ plugin core.
 - `web/`: EFB user interface.
+- `tools/`: development tools (mock server that runs without X-Plane).
 
 ### Status
 
-Phase 0: prototype of the data bridge between the simulator and the app. Not usable yet.
+Phase 0: prototype of the data bridge between the simulator and the app. How to try it (in Spanish): [docs/fase-0.md](docs/fase-0.md).
 
 ### License
 
