@@ -54,6 +54,16 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   Boeing y Embraer E-Jets (flaps 1, 2 y 4; FLEX); en el resto,
   mínimos/medios/máximos.
 
+## Pesos
+
+- **FOB** es siempre el combustible real del avión en X-Plane y no se puede
+  escribir.
+- **PAYLOAD** se divide en **PAX** y **CARGO**, con una casilla con la suma.
+  X-Plane solo da la carga total: al seguir al simulador, CARGO se queda como
+  esté y PAX es el resto. Si se cambia OEW, PAX o CARGO a mano, dejan de
+  seguir al simulador hasta pulsar «Get sim weights».
+- ZFW = OEW + PAX + CARGO; TOW/LW = ZFW + FOB.
+
 ## Unidades, nombres y empuje
 
 - Los botones **KG/LB** y **HPA/INHG** de la cabecera cambian las unidades de
