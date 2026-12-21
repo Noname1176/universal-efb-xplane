@@ -65,8 +65,9 @@ El SDK de X-Plane se descarga solo. Para usar una copia local, añade
 
 Formato **R.V.BBB**: R es la release definitiva, V una actualización de esa
 release (colores, diseño, correcciones) y BBB la versión de prueba interna
-(beta). R.V se fija en `plugin/CMakeLists.txt` y BBB es el número de la
-ejecución de la CI, así que cada compilación tiene uno distinto. Ejemplo:
+(beta). R.V se fija en `plugin/CMakeLists.txt`. BBB vuelve a 1 con cada R.V
+nueva: la CI lo calcula como 1 + los commits desde que se cambió la línea de
+la versión, así que cada cambio da una beta nueva. Ejemplo:
 `2.1.125` es la beta 125 de la release 2, actualización 1; la release
 definitiva se publicaría como `2.0.0`.
 
