@@ -68,8 +68,8 @@ estar en Despegue y el copiloto en En vivo.
 
 ## Tablet en vertical
 
-Por debajo de 1000 px de ancho (tablet en vertical) los resultados van arriba
-y los datos debajo en dos columnas, para que todo quepa sin desplazarse. En un
+Por debajo de 1000 px de ancho (tablet en vertical) primero van los datos, en
+dos columnas, y debajo los resultados, para que todo quepa sin desplazarse. En un
 móvil va todo en una columna.
 
 ## Probar sin X-Plane
