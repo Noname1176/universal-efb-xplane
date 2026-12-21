@@ -8,6 +8,7 @@
   --ok: #3fb950;
   --warn: #d29922;
   --bad: #f85149;
+  --sel: #ffd400;
   color-scheme: dark;
 }
 
@@ -115,7 +116,14 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
   background: none; border: 0; color: var(--muted); font: inherit; font-size: 15px;
   padding: 8px 14px; border-radius: 9px; cursor: pointer;
 }
-.tabs button[aria-selected="true"] { background: var(--line); color: var(--text); }
+.tabs button[aria-selected="true"] { background: var(--sel); color: #111; font-weight: 700; }
+
+/* Unidades: botones que alternan kg/lb y hPa/inHg. */
+.units { display: flex; gap: 4px; }
+.units button {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 9px;
+  font: inherit; font-size: 13px; font-weight: 600; padding: 7px 10px; min-width: 52px; cursor: pointer;
+}
 
 .view { flex: 1; }
 .view[hidden] { display: none; }

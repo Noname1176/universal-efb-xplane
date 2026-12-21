@@ -10,7 +10,7 @@
 
   // Sin separador de miles (209327, no 209.327) para que no se confunda con decimales.
   const fmt = (v, digits = 0) =>
-    Number.isFinite(v) ? v.toLocaleString('es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits, useGrouping: false }) : '—';
+    Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits, useGrouping: false }) : '—';
 
   const coord = (v, pos, neg) => {
     if (!Number.isFinite(v)) return '—';
@@ -28,10 +28,41 @@
 
   let latest = null;  // último estado recibido del simulador
 
+  // --- Unidades ---------------------------------------------------------------
+  // Por dentro todo va en kg y hPa (también lo que se manda a la otra tablet);
+  // aquí solo se convierte lo que se ve y se escribe.
+  const LB_PER_KG = 2.20462;
+  const HPA_PER_INHG = 33.8639;
+  const units = (() => {
+    try { return { w: 'kg', p: 'hpa', ...JSON.parse(localStorage.getItem('efb.units')) }; } catch { return { w: 'kg', p: 'hpa' }; }
+  })();
+  const wOut = (kg) => (units.w === 'lb' ? kg * LB_PER_KG : kg);
+  const wIn = (v) => (units.w === 'lb' ? v / LB_PER_KG : v);
+  const pOut = (hpa) => (units.p === 'inhg' ? hpa / HPA_PER_INHG : hpa);
+  const pIn = (v) => (units.p === 'inhg' ? v * HPA_PER_INHG : v);
+  const fmtW = (kg) => fmt(wOut(kg));
+  const fmtP = (hpa) => (units.p === 'inhg' ? `${fmt(pOut(hpa), 2)} inHg` : `${fmt(hpa)} hPa`);
+  function showUnits() {
+    $('unit-w').textContent = units.w.toUpperCase();
+    $('unit-p').textContent = units.p === 'inhg' ? 'INHG' : 'HPA';
+    for (const el of document.querySelectorAll('[data-unit="w"]')) el.textContent = units.w;
+    for (const el of document.querySelectorAll('[data-unit="p"]')) el.textContent = units.p === 'inhg' ? 'inHg' : 'hPa';
+  }
+  function changeUnits(change) {
+    const snaps = panels.map((p) => p.snapshot());
+    Object.assign(units, change);
+    try { localStorage.setItem('efb.units', JSON.stringify(units)); } catch {}
+    showUnits();
+    panels.forEach((p, i) => p.restore(snaps[i]));
+    if (latest) render(latest);
+  }
+  $('unit-w').addEventListener('click', () => changeUnits({ w: units.w === 'kg' ? 'lb' : 'kg' }));
+  $('unit-p').addEventListener('click', () => changeUnits({ p: units.p === 'hpa' ? 'inhg' : 'hpa' }));
+
   function render(s) {
     latest = s;
     if (!s.valid) {
-      setStatus('connecting', 'Esperando al simulador…');
+      setStatus('connecting', 'Waiting for simulator…');
       return;
     }
     $('aircraft').textContent = s.aircraft || '—';
@@ -42,15 +73,15 @@
     // (unos 27 ft por hPa de diferencia con el reglaje actual).
     const baroOk = Number.isFinite(s.baroHpa) && s.baroHpa > 800;
     const qnhOk = Number.isFinite(s.qnhHpa);
-    $('alt-baro').textContent = baroOk ? `Altímetro en ${fmt(s.baroHpa)} hPa` : '';
+    $('alt-baro').textContent = baroOk ? `BARO ${fmtP(s.baroHpa)}` : '';
     $('alt-qnh').textContent = baroOk && qnhOk ? fmt(s.altFt + (s.qnhHpa - s.baroHpa) * 27.3) : '—';
-    $('qnh-live').textContent = qnhOk ? `QNH ${fmt(s.qnhHpa)} hPa` : '';
+    $('qnh-live').textContent = qnhOk ? `QNH ${fmtP(s.qnhHpa)}` : '';
     $('hdg').textContent = Number.isFinite(s.hdgMag) ? String(Math.round(s.hdgMag) % 360 || 360).padStart(3, '0') : '—';
     $('vs').textContent = fmt(s.vsFpm);
     $('gs').textContent = fmt(s.gsKt);
-    $('weight').textContent = fmt(s.weightKg);
+    $('weight').textContent = fmtW(s.weightKg);
     $('pos').textContent = `${coord(s.lat, 'N', 'S')}  ${coord(s.lon, 'E', 'W')}`;
-    $('ground').textContent = s.onGround ? 'En tierra' : 'En vuelo';
+    $('ground').textContent = s.onGround ? 'ON GROUND' : 'AIRBORNE';
     for (const p of panels) {
       try { p.onState(s); } catch (err) { console.error(err); }
     }
@@ -91,16 +122,39 @@
     let lastIcaoAcf = null;
     let retryTimer = null;
 
+    // Campos con unidades: se guardan en kg / hPa y se enseñan en las elegidas.
+    const WEIGHTS = ['empty', 'payload', 'fuel'];
+    function toUi(k, v) {
+      const n = num(v);
+      if (WEIGHTS.includes(k)) return Number.isFinite(n) ? String(Math.round(wOut(n))) : '';
+      if (k === 'qnh') return Number.isFinite(n) ? (units.p === 'inhg' ? pOut(n).toFixed(2) : String(Math.round(n))) : '';
+      return v === undefined || v === null ? '' : String(v);
+    }
+    function fromUi(k) {
+      const n = num(f[k].value);
+      if (!Number.isFinite(n)) return NaN;
+      if (WEIGHTS.includes(k)) return wIn(n);
+      if (k === 'qnh') return pIn(n);
+      return n;
+    }
+    function setQnhLimits() {
+      const inHg = units.p === 'inhg';
+      f.qnh.step = inHg ? '0.01' : '1';
+      f.qnh.min = inHg ? '26.5' : '900';
+      f.qnh.max = inHg ? '32.5' : '1100';
+    }
+    setQnhLimits();
+
     // Restaurar lo que el usuario escribió la última vez.
     const saved = store.get(saveKey);
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'thrust']) {
-      if (saved[k] !== undefined && f[k]) f[k].value = saved[k];
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'cg']) {
+      if (saved[k] !== undefined && f[k]) f[k].value = toUi(k, saved[k]);
     }
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
 
-    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'flaps', 'thrust', 'brake'];
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'cg', 'flaps', 'thrust', 'brake'];
 
     function collect() {
       const v = {};
@@ -110,7 +164,10 @@
         // Un desplegable aún sin opciones (avión o aeropuerto sin cargar)
         // conserva lo guardado en vez de perderlo.
         const empty = f[k].tagName === 'SELECT' && !f[k].options.length;
-        v[k] = empty ? (prev[k] ?? '') : f[k].value;
+        if (empty) v[k] = prev[k] ?? '';
+        else if (WEIGHTS.includes(k)) v[k] = Number.isFinite(fromUi(k)) ? String(Math.round(fromUi(k))) : '';
+        else if (k === 'qnh') v[k] = Number.isFinite(fromUi(k)) ? String(Math.round(fromUi(k) * 10) / 10) : '';
+        else v[k] = f[k].value;
       }
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
@@ -141,7 +198,7 @@
       for (const k of FIELDS) {
         if (data[k] === undefined || !f[k]) continue;
         if (k === 'rwy' && icaoChanged) continue;  // se elige al cargar el aeropuerto
-        f[k].value = data[k];
+        f[k].value = toUi(k, data[k]);
       }
       if (typeof data.followWeight === 'boolean') follow.weight = data.followWeight;
       if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
@@ -155,12 +212,12 @@
       if (Number.isFinite(s.windDirTrue)) f.windDir.value = Math.round(s.windDirTrue) % 360;
       if (Number.isFinite(s.windKt)) f.windKt.value = Math.round(s.windKt);
       if (Number.isFinite(s.oatC)) f.oat.value = Math.round(s.oatC);
-      if (Number.isFinite(s.qnhHpa)) f.qnh.value = Math.round(s.qnhHpa);
+      if (Number.isFinite(s.qnhHpa)) f.qnh.value = toUi('qnh', s.qnhHpa);
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'Sigue los pesos del simulador.' : 'Pesos puestos a mano.';
-      out('wx-src').textContent = follow.wx ? 'Sigue el clima del simulador.' : 'Clima puesto a mano.';
+      out('weight-src').textContent = follow.weight ? 'Following sim weights.' : 'Weights entered manually.';
+      out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
     }
     showFollow();
 
@@ -170,12 +227,12 @@
       if (!Number.isFinite(s.weightKg)) return;
       const fuel = Number.isFinite(s.fuelKg) ? s.fuelKg : 0;
       const payload = Number.isFinite(s.payloadKg) ? s.payloadKg : 0;
-      f.empty.value = Math.round(s.weightKg - fuel - payload);
-      f.payload.value = Math.round(payload);
-      f.fuel.value = Math.round(fuel);
+      f.empty.value = toUi('empty', s.weightKg - fuel - payload);
+      f.payload.value = toUi('payload', payload);
+      f.fuel.value = toUi('fuel', fuel);
     }
-    out('fuel-label').textContent = isTo ? 'Combustible (kg)' : 'Combustible al aterrizar (kg)';
-    out('tow-label').textContent = isTo ? 'TOW (kg)' : 'LW (kg)';
+    out('fuel-label').textContent = isTo ? 'FOB' : 'Landing fuel';
+    out('tow-label').textContent = isTo ? 'TOW' : 'LW';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
@@ -200,34 +257,40 @@
       const sv = store.get(saveKey);
       setOptions(f.flaps, isTo ? m.labels.to : m.labels.ldg, sv.flaps ?? '1');
       setOptions(f.brake, m.labels.brake, sv.brake ?? '1');
+      // Empuje con los nombres de la cabina (TOGA/FLEX, TO-1 + ATM…).
+      const opts = P.thrustOptions(m);
+      const t = P.parseThrust(sv.thrust);
+      const want = `${t.rating}${t.flex ? 'f' : ''}`;
+      f.thrust.replaceChildren(...opts.map((o) => new Option(o.label, o.value)));
+      f.thrust.value = opts.some((o) => o.value === want) ? want : opts[0].value;
     }
 
     async function loadAirport(icao, publish = true) {
       clearTimeout(retryTimer);
       const q = icao ? `?icao=${encodeURIComponent(icao)}` : '';
-      out('airport').textContent = 'Buscando…';
+      out('airport').textContent = 'Searching…';
       let res;
       try {
         res = await fetch(`api/airport${q}`, { cache: 'no-store' });
       } catch {
-        out('airport').textContent = 'Sin conexión con el simulador.';
+        out('airport').textContent = 'No connection to the simulator.';
         return;
       }
       if (res.status === 503) {
-        out('airport').textContent = 'X-Plane está leyendo los aeropuertos, un momento…';
+        out('airport').textContent = 'X-Plane is loading airports, one moment…';
         retryTimer = setTimeout(() => loadAirport(icao, publish), 2000);
         return;
       }
       if (!res.ok) {
         airport = null;
-        out('airport').textContent = icao ? `No encuentro ${icao.toUpperCase()}.` : 'No hay ningún aeropuerto cerca.';
+        out('airport').textContent = icao ? `${icao.toUpperCase()} not found.` : 'No airport nearby.';
         f.rwy.replaceChildren();
         compute();
         return;
       }
       airport = await res.json();
       f.icao.value = airport.icao;
-      const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · a ${fmt(airport.distanceNm)} NM` : '';
+      const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · ${fmt(airport.distanceNm)} NM away` : '';
       out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)} ft${dist}`;
       const prev = store.get(saveKey).rwy;
       f.rwy.replaceChildren(...airport.runways.map((r) => new Option(
@@ -255,20 +318,21 @@
       const speedsEl = out('speeds'), factsEl = out('facts'), warnEl = out('warnings'), bar = out('bar');
       const rwy = airport?.runways.find((r) => r.name === f.rwy.value);
       const missing = [];
-      if (!s?.valid) missing.push('datos del simulador');
-      if (!rwy) missing.push('aeropuerto y pista');
+      if (!s?.valid) missing.push('sim data');
+      if (!rwy) missing.push('airport and runway');
+      const zfw = fromUi('empty') + (fromUi('payload') || 0);
       const inp = {
-        weightKg: num(f.empty.value) + (num(f.payload.value) || 0) + (num(f.fuel.value) || 0), oatC: num(f.oat.value), qnhHpa: num(f.qnh.value),
+        weightKg: zfw + (fromUi('fuel') || 0), oatC: num(f.oat.value), qnhHpa: fromUi('qnh'),
+        cgMac: isTo ? num(f.cg.value) : NaN,
         windDirTrue: num(f.windDir.value) || 0, windKt: num(f.windKt.value) || 0,
         elevFt: airport?.elevFt ?? 0, wet: f.wet.value === '1',
         flapIndex: Number(f.flaps.value || 1), brakeIndex: Number(f.brake.value || 1),
         thrustMode: f.thrust.value, rwy,
       };
-      const zfw = num(f.empty.value) + (num(f.payload.value) || 0);
-      out('zfw').textContent = zfw > 0 ? fmt(zfw) : '—';
-      out('tow').textContent = inp.weightKg > 0 ? fmt(inp.weightKg) : '—';
-      if (!(inp.weightKg > 0)) missing.push('peso vacío');
-      if (!Number.isFinite(inp.oatC)) missing.push('temperatura');
+      out('zfw').textContent = zfw > 0 ? fmtW(zfw) : '—';
+      out('tow').textContent = inp.weightKg > 0 ? fmtW(inp.weightKg) : '—';
+      if (!(inp.weightKg > 0)) missing.push('OEW');
+      if (!Number.isFinite(inp.oatC)) missing.push('OAT');
       if (!(inp.qnhHpa > 800)) missing.push('QNH');
       if (missing.length) {
         speedsEl.replaceChildren();
@@ -277,15 +341,14 @@
         bar.hidden = true;
         const p = document.createElement('p');
         p.className = 'hint';
-        p.textContent = `Falta: ${missing.join(', ')}.`;
+        p.textContent = `Missing: ${missing.join(', ')}.`;
         speedsEl.append(p);
         return;
       }
 
       const m = P.aircraftModel(s.acf, s.aircraft);
-      const engineName = { jet: 'reactor', turboprop: 'turbohélice', piston: 'pistón' }[m.cat];
-      out('acf').textContent = `X-Plane: pérdida limpio ${fmt(s.acf?.vs)} kt, aterrizaje ${fmt(s.acf?.vso)} kt, ` +
-        `peso máximo ${fmt(s.acf?.mtowKg)} kg, ${m.engines} × ${engineName}.`;
+      out('acf').textContent = `X-Plane: VS clean ${fmt(s.acf?.vs)} kt, VSO ${fmt(s.acf?.vso)} kt, ` +
+        `MTOW ${fmtW(s.acf?.mtowKg)} ${units.w}, ${m.engines} × ${m.cat}.`;
 
       const r = isTo ? P.computeTakeoff(m, inp) : P.computeLanding(m, inp);
       const speeds = isTo
@@ -298,24 +361,25 @@
         return d;
       }));
 
-      const wind = r.headKt >= 0 ? `${fmt(r.headKt)} kt de cara` : `${fmt(-r.headKt)} kt de cola`;
+      const wind = r.headKt >= 0 ? `HW ${fmt(r.headKt)} kt` : `TW ${fmt(-r.headKt)} kt`;
       const facts = isTo ? [
-        ['Flaps', r.flaps],
-        ['Empuje', r.thrust],
-        ['Carrera en tierra', meters(r.rollM)],
-        [m.cat === 'piston' ? 'Distancia hasta 50 ft' : 'Distancia hasta 35 ft', meters(r.todM)],
-        ['Pista necesaria', meters(r.requiredM)],
-        ['Pista disponible', meters(r.availableM)],
+        ['FLAPS', r.flaps],
+        ['THRUST', r.thrust],
+        ...(r.trim ? [[r.trim.name, r.trim.value]] : []),
+        ['GROUND ROLL', meters(r.rollM)],
+        [m.cat === 'piston' ? 'TOD (50 ft)' : 'TOD (35 ft)', meters(r.todM)],
+        ['TODR', meters(r.requiredM)],
+        ['TORA', meters(r.availableM)],
       ] : [
-        ['Flaps', r.flaps],
-        ['Frenada', r.brake],
-        ['Distancia de aterrizaje', meters(r.actualM)],
-        ['Con margen (+15 %)', meters(r.requiredM)],
-        [`Despacho (×${inp.wet ? '1,92' : '1,67'})`, meters(r.dispatchM)],
-        ['Pista disponible', meters(r.availableM)],
+        ['FLAPS', r.flaps],
+        ['AUTOBRAKE', r.brake],
+        ['LD (actual)', meters(r.actualM)],
+        ['LDR (+15 %)', meters(r.requiredM)],
+        [`DISPATCH LDR (×${inp.wet ? '1.92' : '1.67'})`, meters(r.dispatchM)],
+        ['LDA', meters(r.availableM)],
       ];
-      facts.push(['Viento', `${wind}, ${fmt(Math.abs(r.crossKt))} kt cruzado`]);
-      facts.push(['Altitud de presión', `${fmt(r.pressureAltFt)} ft`]);
+      facts.push(['WIND', `${wind}, XW ${fmt(Math.abs(r.crossKt))} kt`]);
+      facts.push(['PRESS ALT', `${fmt(r.pressureAltFt)} ft`]);
       factsEl.replaceChildren(...facts.flatMap(([k, v]) => {
         const dt = document.createElement('dt'); dt.textContent = k;
         const dd = document.createElement('dd'); dd.textContent = v;
@@ -325,7 +389,7 @@
       bar.hidden = false;
       bar.dataset.level = r.ratio > 1 ? 'bad' : r.ratio > 0.9 ? 'warn' : 'ok';
       bar.querySelector('.fill').style.width = `${Math.min(100, r.ratio * 100)}%`;
-      bar.querySelector('span').textContent = `Usa el ${fmt(r.ratio * 100)} % de la pista`;
+      bar.querySelector('span').textContent = `Runway used: ${fmt(r.ratio * 100)} %`;
 
       warnEl.replaceChildren(...r.warnings.map((w) => {
         const li = document.createElement('li'); li.textContent = w; return li;
@@ -363,6 +427,14 @@
     let lastCompute = 0;
     return {
       kind,
+      // Cambio de unidades: se guarda en kg/hPa con las viejas y se vuelve a
+      // escribir con las nuevas.
+      snapshot: () => collect(),
+      restore(v) {
+        setQnhLimits();
+        for (const k of [...WEIGHTS, 'qnh']) f[k].value = toUi(k, v[k]);
+        compute();
+      },
       onRemote(msg) { if (msg.from !== clientId) applyRemote(msg.data); },
       // Al conectar: si el plugin no tenía datos de esta pantalla (recién
       // arrancado), le damos los nuestros para que los reparta.
@@ -402,7 +474,7 @@
   let panels = [];
   if (!P) {
     for (const k of ['takeoff', 'landing']) {
-      $(`view-${k}`).innerHTML = '<p class="error">No se ha podido cargar el cálculo (perf.js). Recarga la página con Ctrl+F5.</p>';
+      $(`view-${k}`).innerHTML = '<p class="error">Could not load the performance module (perf.js). Reload the page with Ctrl+F5.</p>';
     }
   } else {
     for (const k of ['takeoff', 'landing']) {
@@ -410,10 +482,11 @@
         panels.push(PerfPanel(k));
       } catch (err) {
         $(`view-${k}`).innerHTML = '<p class="error"></p>';
-        $(`view-${k}`).firstChild.textContent = `Error al preparar la pantalla: ${err.message}`;
+        $(`view-${k}`).firstChild.textContent = `Error setting up the page: ${err.message}`;
       }
     }
   }
+  showUnits();
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------
@@ -426,7 +499,7 @@
     clearTimeout(retryTimer);
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = new URL('ws', `${proto}//${location.host}/`);
-    setStatus('connecting', 'Conectando…');
+    setStatus('connecting', 'Connecting…');
 
     try {
       ws = new WebSocket(url);
@@ -448,7 +521,7 @@
       }
       if (msg.type !== 'state') return;
       lastMsg = Date.now();
-      if (msg.valid) setStatus('live', 'En vivo');
+      if (msg.valid) setStatus('live', 'Live');
       render(msg);
     };
     ws.onclose = () => { ws = null; scheduleRetry(); };
@@ -456,7 +529,7 @@
   }
 
   function scheduleRetry() {
-    setStatus('offline', `Sin conexión, reintentando en ${Math.ceil(retryMs / 1000)} s`);
+    setStatus('offline', `Offline, retrying in ${Math.ceil(retryMs / 1000)} s`);
     retryTimer = setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 5000);
   }
