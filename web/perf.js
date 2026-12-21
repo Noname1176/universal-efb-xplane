@@ -55,6 +55,7 @@
     if (/^A3[0-5]\d|^A2\d\d|^BCS/.test(s)) return 'airbus';
     if (/^B73|^B3\dM|^B37/.test(s)) return 'b737';
     if (/^B7[4-8]|^B77|^B78/.test(s)) return 'boeing';
+    if (/^E(17|19|29)\d|^E75/.test(s)) return 'ejet';  // Embraer E170 a E195-E2
     return 'generic';
   }
 
@@ -62,6 +63,7 @@
     airbus: { to: ['1+F', '2', '3'], ldg: ['3', 'FULL'], brake: ['LO', 'MED', 'MAX'], flex: 'FLEX' },
     b737: { to: ['1', '5', '15'], ldg: ['30', '40'], brake: ['2', '3', 'MAX'], flex: 'Temp. supuesta' },
     boeing: { to: ['5', '15', '20'], ldg: ['25', '30'], brake: ['2', '3', 'MAX'], flex: 'Temp. supuesta' },
+    ejet: { to: ['1', '2', '4'], ldg: ['5', 'FULL'], brake: ['LO', 'MED', 'HI'], flex: 'FLEX' },
     generic: { to: ['Mínimos', 'Medios', 'Máximos de despegue'], ldg: ['Intermedios', 'Completos'], brake: ['Suave', 'Media', 'Máxima'], flex: 'Empuje reducido' },
   };
 

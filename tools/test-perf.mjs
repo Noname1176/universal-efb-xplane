@@ -34,6 +34,8 @@ test('categoría y familia', () => {
   assert.equal(P.family('A332'), 'airbus');
   assert.equal(P.family('B738'), 'b737');
   assert.equal(P.family('C172'), 'generic');
+  assert.equal(P.family('E195'), 'ejet');
+  assert.equal(P.family('E75L'), 'ejet');
 });
 
 test('despegue A330: V1 ≤ VR ≤ V2 y FLEX en pista larga', () => {
