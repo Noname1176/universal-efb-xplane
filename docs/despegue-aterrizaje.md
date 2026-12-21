@@ -53,6 +53,25 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
 - Flaps y frenada usan los nombres de la cabina en Airbus, B737 y otros
   Boeing; en el resto, mínimos/medios/máximos.
 
+## Varias tablets (comandante y copiloto)
+
+Lo que se escribe en Despegue y Aterrizaje (aeropuerto, pista, estado, viento,
+temperatura, QNH, pesos, flaps, empuje, frenada) se comparte entre todas las
+tablets conectadas: al cambiar algo en una, la otra se pone igual en menos de
+un segundo. Cada tablet manda sus cambios al plugin por el WebSocket; el plugin
+guarda el último de cada pantalla y lo reenvía a todas, también a las que se
+conectan después. Si se reinicia X-Plane, la primera tablet que se reconecta
+vuelve a dar sus datos al plugin.
+
+La pestaña que tiene abierta cada tablet no se comparte: el comandante puede
+estar en Despegue y el copiloto en En vivo.
+
+## Tablet en vertical
+
+Por debajo de 1000 px de ancho (tablet en vertical) primero van los datos, en
+dos columnas, y debajo los resultados, para que todo quepa sin desplazarse. En un
+móvil va todo en una columna.
+
 ## Probar sin X-Plane
 
 ```
@@ -61,7 +80,8 @@ node tools/mock-server.mjs --vuelo   # C172 volando, como en la fase 0
 node tools/test-perf.mjs             # pruebas del cálculo
 ```
 
-El servidor de pruebas conoce LEMD, LEBL y LEPA.
+El servidor de pruebas conoce LEMD, LEBL y LEPA, y también reparte los datos
+entre varias pestañas del navegador como el plugin.
 
 ## Pendiente
 

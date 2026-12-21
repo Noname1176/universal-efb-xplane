@@ -21,9 +21,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # full history, to count the beta number
+
+      # Version R.V.BBB: R.V from plugin/CMakeLists.txt. BBB starts at 1 with
+      # each new R.V: it is 1 + the commits since the version line changed.
+      - name: Beta number
+        id: beta
+        shell: bash
+        run: |
+          base=$(git log -1 --format=%H -G 'project\(UniversalEFB VERSION' -- plugin/CMakeLists.txt)
+          echo "value=$(( $(git rev-list --count "$base"..HEAD) + 1 ))" >> "$GITHUB_OUTPUT"
 
       - name: Configure
-        run: cmake -S plugin -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S plugin -B build -DCMAKE_BUILD_TYPE=Release -DEFB_BUILD=${{ steps.beta.outputs.value }}
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "value=$(cat build/VERSION.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -33,7 +49,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: UniversalEFB-${{ matrix.name }}
+          name: UniversalEFB-${{ matrix.name }}-${{ steps.version.outputs.value }}
           path: dist/
           if-no-files-found: error
 

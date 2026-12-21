@@ -227,7 +227,7 @@ std::string to_json(const SimSnapshot &s) {
     };
     out += "{\"type\":\"state\",\"valid\":";
     out += s.valid ? "true" : "false";
-    out += ",\"aircraft\":";
+    out += ",\"version\":\"" EFB_VERSION "\",\"aircraft\":";
     json_append_string(out, s.aircraft_icao);
     num("simTime", s.sim_time_s, 2);
     num("lat", s.latitude_deg, 6);
