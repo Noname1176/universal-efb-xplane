@@ -50,8 +50,9 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   viento de cara y 1,5 veces el de cola.
 - **Empuje reducido** (solo reactores): la temperatura supuesta más alta con
   la que la pista necesaria todavía cabe, sin bajar más del 25 % de empuje.
-- Flaps y frenada usan los nombres de la cabina en Airbus, B737 y otros
-  Boeing; en el resto, mínimos/medios/máximos.
+- Flaps y frenada usan los nombres de la cabina en Airbus, B737, otros
+  Boeing y Embraer E-Jets (flaps 1, 2 y 4; FLEX); en el resto,
+  mínimos/medios/máximos.
 
 ## Varias tablets (comandante y copiloto)
 
