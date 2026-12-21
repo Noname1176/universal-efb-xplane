@@ -2,8 +2,14 @@ cmake_minimum_required(VERSION 3.20)
 # Versions are R.V.BBB: R = release, V = update of that release, BBB = internal
 # beta number. Set R.V here; CI passes the beta number as -DEFB_BUILD=<n>.
 project(UniversalEFB VERSION 0.1 LANGUAGES CXX)
-set(EFB_BUILD "0" CACHE STRING "Internal beta number (third part of the version)")
-set(EFB_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${EFB_BUILD}")
+# Internal betas show a "b" before the number (0.1.b2) so nobody takes them for
+# a public update; public builds (EFB_BUILD 0) are plain R.V.0.
+set(EFB_BUILD "0" CACHE STRING "Internal beta number (0 = public build)")
+if(EFB_BUILD STREQUAL "0")
+  set(EFB_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.0")
+else()
+  set(EFB_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.b${EFB_BUILD}")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

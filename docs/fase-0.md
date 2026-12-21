@@ -10,7 +10,7 @@ si el avión está en tierra o en vuelo.
 ## Instalar en X-Plane 12 (Windows)
 
 1. En GitHub, abre la pestaña **Actions**, entra en la última ejecución correcta
-   de **Build plugin** y descarga `UniversalEFB-windows-R.V.BBB` (abajo, en *Artifacts*).
+   de **Build plugin** y descarga `UniversalEFB-windows-R.V.bBBB` (abajo, en *Artifacts*).
 2. Descomprime el zip. Dentro hay una carpeta `UniversalEFB`.
 3. Copia esa carpeta en `X-Plane 12\Resources\plugins\`. Debe quedar así:
 
@@ -67,9 +67,10 @@ Formato **R.V.BBB**: R es la release definitiva, V una actualización de esa
 release (colores, diseño, correcciones) y BBB la versión de prueba interna
 (beta). R.V se fija en `plugin/CMakeLists.txt`. BBB vuelve a 1 con cada R.V
 nueva: la CI lo calcula como 1 + los commits desde que se cambió la línea de
-la versión, así que cada cambio da una beta nueva. Ejemplo:
-`2.1.125` es la beta 125 de la release 2, actualización 1; la release
-definitiva se publicaría como `2.0.0`.
+la versión, así que cada cambio da una beta nueva. Las betas
+llevan una `b` delante del número para no confundirlas con una versión
+publicada: `2.1.b125` es la beta 125 de la release 2, actualización 1. Las
+públicas van sin `b`: `2.0.0`, `2.1.0`.
 
 La versión aparece en el nombre del zip, en `UniversalEFB/VERSION.txt`, en la
 cabecera de la EFB y en `Log.txt` de X-Plane.
