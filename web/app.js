@@ -99,14 +99,55 @@
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
 
-    function save() {
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'flaps', 'thrust', 'brake'];
+
+    function collect() {
       const v = {};
-      for (const k of ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'flaps', 'thrust', 'brake']) {
-        if (f[k]) v[k] = f[k].value;
+      const prev = store.get(saveKey);
+      for (const k of FIELDS) {
+        if (!f[k]) continue;
+        // Un desplegable aún sin opciones (avión o aeropuerto sin cargar)
+        // conserva lo guardado en vez de perderlo.
+        const empty = f[k].tagName === 'SELECT' && !f[k].options.length;
+        v[k] = empty ? (prev[k] ?? '') : f[k].value;
       }
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
-      store.set(saveKey, v);
+      return v;
+    }
+
+    // Guarda en la tablet y, si lo ha cambiado el piloto (publish), lo manda
+    // al plugin para que la otra tablet se ponga igual.
+    let publishTimer = null;
+    function save(publish = false) {
+      store.set(saveKey, collect());
+      if (publish) {
+        clearTimeout(publishTimer);
+        publishTimer = setTimeout(publishNow, 250);
+      }
+    }
+    function publishNow() {
+      clearTimeout(publishTimer);
+      wsSend({ type: 'inputs', kind, from: clientId, data: collect() });
+    }
+
+    // Datos que llegan de la otra tablet.
+    let gotRemote = false;
+    function applyRemote(data) {
+      gotRemote = true;
+      if (!data || typeof data !== 'object') return;
+      const icaoChanged = (data.icao || '') !== (airport?.icao || f.icao.value);
+      for (const k of FIELDS) {
+        if (data[k] === undefined || !f[k]) continue;
+        if (k === 'rwy' && icaoChanged) continue;  // se elige al cargar el aeropuerto
+        f[k].value = data[k];
+      }
+      if (typeof data.followWeight === 'boolean') follow.weight = data.followWeight;
+      if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
+      showFollow();
+      store.set(saveKey, { ...collect(), ...data });
+      if (icaoChanged && data.icao) loadAirport(data.icao, false);
+      compute();
     }
 
     function fillWeather(s) {
@@ -160,7 +201,7 @@
       setOptions(f.brake, m.labels.brake, sv.brake ?? '1');
     }
 
-    async function loadAirport(icao) {
+    async function loadAirport(icao, publish = true) {
       clearTimeout(retryTimer);
       const q = icao ? `?icao=${encodeURIComponent(icao)}` : '';
       out('airport').textContent = 'Buscando…';
@@ -173,7 +214,7 @@
       }
       if (res.status === 503) {
         out('airport').textContent = 'X-Plane está leyendo los aeropuertos, un momento…';
-        retryTimer = setTimeout(() => loadAirport(icao), 2000);
+        retryTimer = setTimeout(() => loadAirport(icao, publish), 2000);
         return;
       }
       if (!res.ok) {
@@ -192,7 +233,7 @@
         `${r.name} · ${fmt(isTo ? r.toraM : r.ldaM)} m`, r.name)));
       if (airport.runways.some((r) => r.name === prev)) f.rwy.value = prev;
       else pickRunwayIntoWind();
-      save();
+      save(publish);
       compute();
     }
 
@@ -295,7 +336,7 @@
       if (['empty', 'payload', 'fuel'].includes(e.target.name)) follow.weight = false;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
       showFollow();
-      save();
+      save(true);
       compute();
     });
     form.addEventListener('change', (e) => {
@@ -306,16 +347,28 @@
     root.querySelector('[data-action="sim-weather"]').addEventListener('click', () => {
       follow.wx = true;
       showFollow();
-      if (latest?.valid) { fillWeather(latest); save(); compute(); }
+      if (latest?.valid) fillWeather(latest);
+      save(true);
+      compute();
     });
     root.querySelector('[data-action="sim-weight"]').addEventListener('click', () => {
       follow.weight = true;
       showFollow();
-      if (latest?.valid) { fillWeight(latest); save(); compute(); }
+      if (latest?.valid) fillWeight(latest);
+      save(true);
+      compute();
     });
 
     let lastCompute = 0;
     return {
+      kind,
+      onRemote(msg) { if (msg.from !== clientId) applyRemote(msg.data); },
+      // Al conectar: si el plugin no tenía datos de esta pantalla (recién
+      // arrancado), le damos los nuestros para que los reparta.
+      onConnected() {
+        gotRemote = false;
+        setTimeout(() => { if (!gotRemote) publishNow(); }, 1000);
+      },
       onState(s) {
         if (!s.valid) return;
         onAircraft(s);
@@ -325,8 +378,8 @@
           if (f.oat.value === '' || f.qnh.value === '') fillWeather(s);
           if (f.empty.value === '') fillWeight(s);
           syncFromSim(s);
-          if (f.icao.value) loadAirport(f.icao.value);
-          else if (isTo || s.onGround) loadAirport('');
+          if (f.icao.value) loadAirport(f.icao.value, false);
+          else if (isTo || s.onGround) loadAirport('', false);
           save();
         }
         // Recalcular en cuanto cambian el peso o el clima, y cada segundo por
@@ -337,6 +390,12 @@
         if (changed || now - lastCompute > 1000) { lastCompute = now; compute(); }
       },
     };
+  }
+
+  // Identifica esta tablet para no aplicarnos nuestros propios mensajes.
+  const clientId = Math.random().toString(36).slice(2, 10);
+  function wsSend(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
   }
 
   let panels = [];
@@ -375,10 +434,17 @@
       return;
     }
 
-    ws.onopen = () => { retryMs = 500; };
+    ws.onopen = () => {
+      retryMs = 500;
+      for (const p of panels) p.onConnected();
+    };
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === 'inputs') {
+        panels.find((p) => p.kind === msg.kind)?.onRemote(msg);
+        return;
+      }
       if (msg.type !== 'state') return;
       lastMsg = Date.now();
       if (msg.valid) setStatus('live', 'En vivo');

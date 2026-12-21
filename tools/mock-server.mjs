@@ -104,11 +104,53 @@ server.on('upgrade', (req, socket) => {
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
   const timer = setInterval(() => socket.write(frame(JSON.stringify(state()))), 100);
-  const stop = () => { clearInterval(timer); socket.destroy(); };
-  socket.on('data', (buf) => { if ((buf[0] & 0x0f) === 0x8) stop(); }); // close frame
+  clients.add(socket);
+  for (const m of sharedInputs.values()) socket.write(frame(m));
+  const stop = () => { clearInterval(timer); clients.delete(socket); socket.destroy(); };
+  let pending = Buffer.alloc(0);
+  socket.on('data', (buf) => {
+    pending = Buffer.concat([pending, buf]);
+    for (;;) {
+      const f = readFrame(pending);
+      if (!f) break;
+      pending = pending.subarray(f.size);
+      if (f.opcode === 0x8) return stop();
+      if (f.opcode === 0x1) onText(f.payload.toString('utf8'));
+    }
+  });
   socket.on('close', stop);
   socket.on('error', stop);
 });
+
+// Datos de las pantallas de despegue y aterrizaje, como hace el plugin:
+// guarda el último mensaje de cada tipo y lo reenvía a todas las tablets.
+const clients = new Set();
+const sharedInputs = new Map();
+function onText(text) {
+  let msg;
+  try { msg = JSON.parse(text); } catch { return; }
+  if (msg.type !== 'inputs' || !['takeoff', 'landing'].includes(msg.kind)) return;
+  if (process.env.EFB_DEBUG) console.log(text);
+  sharedInputs.set(msg.kind, text);
+  for (const c of clients) c.write(frame(text));
+}
+
+// Lee una trama WebSocket del cliente (siempre enmascarada). null si está incompleta.
+function readFrame(buf) {
+  if (buf.length < 2) return null;
+  const opcode = buf[0] & 0x0f;
+  let len = buf[1] & 0x7f;
+  let off = 2;
+  if (len === 126) { if (buf.length < 4) return null; len = buf.readUInt16BE(2); off = 4; }
+  else if (len === 127) { if (buf.length < 10) return null; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+  const masked = buf[1] & 0x80;
+  const maskOff = off;
+  if (masked) off += 4;
+  if (buf.length < off + len) return null;
+  const payload = Buffer.from(buf.subarray(off, off + len));
+  if (masked) for (let i = 0; i < len; i++) payload[i] ^= buf[maskOff + (i & 3)];
+  return { opcode, payload, size: off + len };
+}
 
 server.listen(port, '0.0.0.0', () => {
   const ips = Object.values(networkInterfaces()).flat()

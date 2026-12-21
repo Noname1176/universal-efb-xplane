@@ -3,8 +3,11 @@
 #include <atomic>
 #include <chrono>
 #include <limits>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 #include "apt_db.h"
 #include "httplib.h"
@@ -18,6 +21,48 @@ std::thread g_thread;
 std::atomic<bool> g_running{false};
 
 constexpr auto kPushInterval = std::chrono::milliseconds(100);
+constexpr size_t kMaxInputsMessage = 16 * 1024;
+
+// What the pilots typed on the takeoff and landing pages (airport, runway,
+// flaps, weights...). Each tablet sends {"type":"inputs","kind":"takeoff",...}
+// when it changes something; we keep the last message of each kind and pass
+// it on to every tablet, so the captain's and first officer's stay in step.
+// The plugin does not need to understand the rest of the message.
+struct SharedInput {
+    std::string json;
+    uint64_t rev = 0;
+};
+std::mutex g_inputs_mutex;
+std::map<std::string, SharedInput> g_inputs;
+uint64_t g_inputs_rev = 0;
+
+// Returns the value of "kind" if msg is an inputs message we accept.
+std::string inputs_kind(const std::string &msg) {
+    if (msg.size() > kMaxInputsMessage) return {};
+    if (msg.find("\"type\":\"inputs\"") == std::string::npos) return {};
+    for (const char *kind : {"takeoff", "landing"}) {
+        if (msg.find(std::string("\"kind\":\"") + kind + "\"") != std::string::npos) return kind;
+    }
+    return {};
+}
+
+void store_inputs(const std::string &kind, const std::string &msg) {
+    std::lock_guard<std::mutex> lock(g_inputs_mutex);
+    auto &slot = g_inputs[kind];
+    slot.json = msg;
+    slot.rev = ++g_inputs_rev;
+}
+
+// Messages changed after `since`, and the newest revision.
+std::vector<std::string> inputs_since(uint64_t since, uint64_t &latest) {
+    std::vector<std::string> out;
+    std::lock_guard<std::mutex> lock(g_inputs_mutex);
+    latest = g_inputs_rev;
+    for (const auto &kv : g_inputs) {
+        if (kv.second.rev > since) out.push_back(kv.second.json);
+    }
+    return out;
+}
 
 }  // namespace
 
@@ -65,14 +110,28 @@ bool server_start(const std::string &web_root, int port) {
     });
 
     svr->WebSocket("/ws", [](const httplib::Request &, httplib::ws::WebSocket &ws) {
-        // Reads time out every kPushInterval; each timeout is a tick to push
-        // the latest state. Messages from the client are ignored for now.
+        // Reads wait at most kPushInterval. After each read we push the
+        // simulator state if it is due, and any pilot inputs this tablet has
+        // not seen yet (all of them right after connecting).
         ws.set_read_timeout(kPushInterval);
         std::string msg;
+        uint64_t inputs_seen = 0;
+        auto next_push = std::chrono::steady_clock::now();
         while (g_running && ws.is_open()) {
             auto r = ws.read(msg);
             if (r == httplib::ws::Fail) break;
-            if (r == httplib::ws::Timeout) {
+            if (r == httplib::ws::Text) {
+                const std::string kind = inputs_kind(msg);
+                if (!kind.empty()) store_inputs(kind, msg);
+            }
+            bool ok = true;
+            for (const auto &m : inputs_since(inputs_seen, inputs_seen)) {
+                if (!(ok = ws.send(m))) break;
+            }
+            if (!ok) break;
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= next_push) {
+                next_push = now + kPushInterval;
                 if (!ws.send(to_json(sim_data_latest()))) break;
             }
         }
