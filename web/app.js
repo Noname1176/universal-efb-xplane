@@ -123,7 +123,7 @@
     let retryTimer = null;
 
     // Campos con unidades: se guardan en kg / hPa y se enseñan en las elegidas.
-    const WEIGHTS = ['empty', 'payload', 'fuel'];
+    const WEIGHTS = ['empty', 'pax', 'cargo', 'fuel'];
     function toUi(k, v) {
       const n = num(v);
       if (WEIGHTS.includes(k)) return Number.isFinite(n) ? String(Math.round(wOut(n))) : '';
@@ -147,14 +147,16 @@
 
     // Restaurar lo que el usuario escribió la última vez.
     const saved = store.get(saveKey);
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'cg']) {
+    // Versiones anteriores guardaban solo «payload»: pasa entero a PAX.
+    if (saved.pax === undefined && saved.payload !== undefined) { saved.pax = saved.payload; saved.cargo = '0'; }
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'cg']) {
       if (saved[k] !== undefined && f[k]) f[k].value = toUi(k, saved[k]);
     }
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
 
-    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'payload', 'fuel', 'cg', 'flaps', 'thrust', 'brake'];
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'cg', 'flaps', 'thrust', 'brake'];
 
     function collect() {
       const v = {};
@@ -216,28 +218,34 @@
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'Following sim weights.' : 'Weights entered manually.';
+      out('weight-src').textContent = follow.weight ? 'OEW and payload follow the sim. FOB is always the aircraft fuel.' : 'OEW and payload entered manually. FOB is always the aircraft fuel.';
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
     }
     showFollow();
 
     // X-Plane: total = vacío + pasajeros y carga (m_fixed) + combustible.
     // El vacío se saca por diferencia para que la suma cuadre con el total.
+    // X-Plane solo da la carga total: CARGO se queda como esté y PAX es el resto.
     function fillWeight(s) {
       if (!Number.isFinite(s.weightKg)) return;
       const fuel = Number.isFinite(s.fuelKg) ? s.fuelKg : 0;
       const payload = Number.isFinite(s.payloadKg) ? s.payloadKg : 0;
+      const cargo = Math.min(payload, Math.max(0, fromUi('cargo') || 0));
       f.empty.value = toUi('empty', s.weightKg - fuel - payload);
-      f.payload.value = toUi('payload', payload);
-      f.fuel.value = toUi('fuel', fuel);
+      f.cargo.value = toUi('cargo', cargo);
+      f.pax.value = toUi('pax', payload - cargo);
     }
-    out('fuel-label').textContent = isTo ? 'FOB' : 'Landing fuel';
+    // El combustible es siempre el real del avión.
+    function fillFuel(s) {
+      if (Number.isFinite(s.fuelKg)) f.fuel.value = toUi('fuel', s.fuelKg);
+    }
     out('tow-label').textContent = isTo ? 'TOW' : 'LW';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
-      const fields = () => [f.empty.value, f.payload.value, f.fuel.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      const fields = () => [f.empty.value, f.pax.value, f.cargo.value, f.fuel.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
       const before = fields();
+      fillFuel(s);
       if (follow.weight) fillWeight(s);
       if (follow.wx) fillWeather(s);
       return before !== fields();
@@ -320,7 +328,9 @@
       const missing = [];
       if (!s?.valid) missing.push('sim data');
       if (!rwy) missing.push('airport and runway');
-      const zfw = fromUi('empty') + (fromUi('payload') || 0);
+      const payload = (fromUi('pax') || 0) + (fromUi('cargo') || 0);
+      out('payload').textContent = fmtW(payload);
+      const zfw = fromUi('empty') + payload;
       const inp = {
         weightKg: zfw + (fromUi('fuel') || 0), oatC: num(f.oat.value), qnhHpa: fromUi('qnh'),
         cgMac: isTo ? num(f.cg.value) : NaN,
@@ -398,7 +408,7 @@
 
     form.addEventListener('input', (e) => {
       if (e.target.name === 'icao') return;
-      if (['empty', 'payload', 'fuel'].includes(e.target.name)) follow.weight = false;
+      if (['empty', 'pax', 'cargo'].includes(e.target.name)) follow.weight = false;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
       showFollow();
       save(true);
