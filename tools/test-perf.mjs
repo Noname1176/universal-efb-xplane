@@ -61,7 +61,7 @@ test('despegue: pista corta avisa y no da FLEX', () => {
   const m = P.aircraftModel(a332, 'A332');
   const r = P.computeTakeoff(m, { ...env, weightKg: 240000, rwy: rwy(1500), flapIndex: 1, thrustMode: 'auto' });
   assert.equal(r.flexTempC, null);
-  assert.ok(r.ratio > 1 && r.warnings.some((w) => w.startsWith('No cabe')));
+  assert.ok(r.ratio > 1 && r.warnings.some((w) => w.startsWith('RUNWAY TOO SHORT')));
 });
 
 test('aterrizaje: VAPP ≥ VREF + 5 y la pista mojada alarga', () => {
@@ -81,6 +81,42 @@ test('avioneta: sin V1/V2 y distancias del orden del manual', () => {
   assert.ok(t.rollM > 150 && t.rollM < 400, `carrera ${t.rollM}`);
   const l = P.computeLanding(m, { ...env, weightKg: 1111, rwy: rwy(800), flapIndex: 1, brakeIndex: 2 });
   assert.ok(l.actualM > 250 && l.actualM < 600, `aterrizaje ${l.actualM}`);
+});
+
+test('empuje con nombres de cabina', () => {
+  const a = P.aircraftModel(a332, 'A332');
+  assert.deepEqual(P.thrustOptions(a).map((o) => o.label), ['FLEX', 'TOGA']);
+  const b = P.aircraftModel({ ...a332, mtowKg: 79000, maxThrust: 121000 }, 'B738');
+  assert.deepEqual(P.thrustOptions(b).map((o) => o.label), ['TO + ATM', 'TO-1 + ATM', 'TO-2 + ATM', 'TO', 'TO-1', 'TO-2']);
+  assert.deepEqual(P.thrustOptions(P.aircraftModel(c172, 'C172')).map((o) => o.label), ['MAX PWR']);
+  assert.deepEqual(P.parseThrust('auto'), { rating: 0, flex: true });
+  assert.deepEqual(P.parseThrust('toga'), { rating: 0, flex: false });
+  assert.deepEqual(P.parseThrust('2f'), { rating: 2, flex: true });
+  const base = { ...env, weightKg: 70000, rwy: rwy(3500), flapIndex: 1 };
+  const to = P.computeTakeoff(b, { ...base, thrustMode: '0' });
+  const to2 = P.computeTakeoff(b, { ...base, thrustMode: '2' });
+  assert.equal(to.thrust, 'TO');
+  assert.equal(to2.thrust, 'TO-2');
+  assert.ok(to2.requiredM > to.requiredM);
+  assert.match(P.computeTakeoff(b, { ...base, thrustMode: '1f' }).thrust, /^TO-1 \+ ATM \d+ °C$/);
+  assert.match(P.computeTakeoff(a, { ...env, weightKg: 200000, rwy: rwy(4000), flapIndex: 1, thrustMode: '0f' }).thrust, /^FLEX \d+ °C$/);
+});
+
+test('centro de gravedad: trim y velocidades', () => {
+  const a = P.aircraftModel(a332, 'A332');
+  const base = { ...env, weightKg: 200000, rwy: rwy(4000), flapIndex: 1, thrustMode: '0' };
+  const fwd = P.computeTakeoff(a, { ...base, cgMac: 15 });
+  const aft = P.computeTakeoff(a, { ...base, cgMac: 35 });
+  assert.equal(fwd.trim.name, 'THS');
+  assert.match(fwd.trim.value, /UP$/);
+  assert.match(aft.trim.value, /DN$/);
+  assert.ok(fwd.v2 >= aft.v2);
+  assert.equal(P.computeTakeoff(a, base).trim, null);
+  const b = P.aircraftModel({ ...a332, mtowKg: 79000, maxThrust: 121000 }, 'B738');
+  const t = P.takeoffTrim(b, 20);
+  assert.equal(t.name, 'STAB TRIM');
+  assert.ok(Number(t.value) > 4 && Number(t.value) < 7);
+  assert.ok(P.computeTakeoff(a, { ...base, cgMac: 50 }).warnings.some((w) => w.startsWith('CG')));
 });
 
 console.log(`${n} pruebas correctas`);

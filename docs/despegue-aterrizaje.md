@@ -54,6 +54,24 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   Boeing y Embraer E-Jets (flaps 1, 2 y 4; FLEX); en el resto,
   mínimos/medios/máximos.
 
+## Unidades, nombres y empuje
+
+- Los botones **KG/LB** y **HPA/INHG** de la cabecera cambian las unidades de
+  todas las pantallas. Por dentro (y entre tablets) todo va en kg y hPa, así
+  que cada tablet puede usar sus propias unidades.
+- La interfaz usa la nomenclatura de vuelo en inglés: OEW, Payload (pax +
+  cargo), FOB, ZFW, TOW/LW, TORA/TODR, LDA/LDR, HW/TW/XW, PRESS ALT.
+- El empuje se llama como en la cabina: Airbus FLEX o TOGA; Boeing TO, TO-1,
+  TO-2 con o sin ATM (temperatura supuesta); E-Jets TO-1, TO-2, TO-3 con o sin
+  FLEX; avionetas y turbohélices MAX PWR. TO-1/TO-2 restan un 10/20 % y en los
+  E-Jets TO-2/TO-3 un 6/12 % (aproximado). FLEX/ATM nunca bajan más del 25 %
+  del régimen elegido.
+- **CG (% MAC)** en despegue: un CG adelantado sube un poco las velocidades
+  (~1 % cada 10 % MAC respecto al 25 %). En Airbus da el THS (unos 2,5° UP con
+  el CG al 17 % y 0 hacia el 31 %) y en el 737 las unidades de STAB TRIM (unas
+  7,5 al 10 % y 3 al 30 %). Son aproximaciones lineales, no las tablas del
+  fabricante. Avisa si el CG está fuera del 8–42 %.
+
 ## Varias tablets (comandante y copiloto)
 
 Lo que se escribe en Despegue y Aterrizaje (aeropuerto, pista, estado, viento,
@@ -99,3 +117,6 @@ entre varias pestañas del navegador como el plugin.
   la de aterrizaje y el peso máximo, para aviones de terceros que traigan
   valores raros en Plane Maker. Se quitó para usar siempre los de Plane Maker;
   `aircraftModel()` en `web/perf.js` ya acepta esas correcciones.
+- Leer el CG del simulador. X-Plane da el desplazamiento del CG en metros, no
+  en % MAC, y hace falta la cuerda media de cada avión.
+- Tablas reales de compensador para más familias (777/787, E-Jets).
