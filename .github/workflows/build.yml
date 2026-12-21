@@ -22,8 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Version R.V.BBB: R.V from plugin/CMakeLists.txt, BBB = this run's number.
       - name: Configure
-        run: cmake -S plugin -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S plugin -B build -DCMAKE_BUILD_TYPE=Release -DEFB_BUILD=${{ github.run_number }}
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "value=$(cat build/VERSION.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -33,7 +39,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: UniversalEFB-${{ matrix.name }}
+          name: UniversalEFB-${{ matrix.name }}-${{ steps.version.outputs.value }}
           path: dist/
           if-no-files-found: error
 

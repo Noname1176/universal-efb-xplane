@@ -204,3 +204,4 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
   font-size: 17px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums;
   background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px;
 }
+.tag:empty { display: none; }

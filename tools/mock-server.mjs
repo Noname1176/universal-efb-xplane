@@ -38,7 +38,7 @@ const airports = {
 function parked() {
   const t = (Date.now() - t0) / 1000;
   return {
-    type: 'state', valid: true, simTime: t, aircraft: 'A332',
+    type: 'state', valid: true, version: '0.1.0', simTime: t, aircraft: 'A332',
     lat: 40.4719, lon: -3.5626, elevFt: 1998, altFt: 1862, baroHpa: 1013.2, iasKt: 0, gsKt: 0, hdgMag: 359, hdgTrue: 358,
     vsFpm: 0, weightKg: 209327, fuelKg: 60000, payloadKg: 29000, onGround: true,
     oatC: 18, qnhHpa: 1018, windDirTrue: 340, windKt: 12,

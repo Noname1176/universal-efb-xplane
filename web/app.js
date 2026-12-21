@@ -35,6 +35,7 @@
       return;
     }
     $('aircraft').textContent = s.aircraft || '—';
+    if (s.version) $('version').textContent = s.version;
     $('ias').textContent = fmt(s.iasKt);
     $('alt').textContent = fmt(s.altFt);
     // Altitud QNH: la que marcaría el altímetro con el QNH real puesto

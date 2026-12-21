@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(UniversalEFB VERSION 0.1.0 LANGUAGES CXX)
+# Versions are R.V.BBB: R = release, V = update of that release, BBB = internal
+# beta number. Set R.V here; CI passes the beta number as -DEFB_BUILD=<n>.
+project(UniversalEFB VERSION 0.1 LANGUAGES CXX)
+set(EFB_BUILD "0" CACHE STRING "Internal beta number (third part of the version)")
+set(EFB_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${EFB_BUILD}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,7 +62,7 @@ target_include_directories(UniversalEFB PRIVATE
 target_link_libraries(UniversalEFB PRIVATE httplib::httplib)
 target_compile_definitions(UniversalEFB PRIVATE
   XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1 XPLM303=1 XPLM400=1
-  EFB_VERSION="${PROJECT_VERSION}")
+  EFB_VERSION="${EFB_VERSION}")
 
 set_target_properties(UniversalEFB PROPERTIES PREFIX "" SUFFIX ".xpl")
 
@@ -90,3 +94,7 @@ endif()
 #   UniversalEFB/web/...
 install(TARGETS UniversalEFB LIBRARY DESTINATION UniversalEFB/${EFB_PLATFORM_DIR})
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../web/ DESTINATION UniversalEFB/web)
+
+# The version, so the installed folder says which build it is.
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/VERSION.txt "${EFB_VERSION}\n")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/VERSION.txt DESTINATION UniversalEFB)

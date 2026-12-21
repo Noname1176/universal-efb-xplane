@@ -10,7 +10,7 @@ si el avión está en tierra o en vuelo.
 ## Instalar en X-Plane 12 (Windows)
 
 1. En GitHub, abre la pestaña **Actions**, entra en la última ejecución correcta
-   de **Build plugin** y descarga `UniversalEFB-windows` (abajo, en *Artifacts*).
+   de **Build plugin** y descarga `UniversalEFB-windows-R.V.BBB` (abajo, en *Artifacts*).
 2. Descomprime el zip. Dentro hay una carpeta `UniversalEFB`.
 3. Copia esa carpeta en `X-Plane 12\Resources\plugins\`. Debe quedar así:
 
@@ -60,6 +60,18 @@ cmake --install build --config Release --prefix dist
 El SDK de X-Plane se descarga solo. Para usar una copia local, añade
 `-DXPLANE_SDK_DIR=C:/ruta/al/SDK` al primer comando. El resultado queda en
 `dist/UniversalEFB`.
+
+## Versiones
+
+Formato **R.V.BBB**: R es la release definitiva, V una actualización de esa
+release (colores, diseño, correcciones) y BBB la versión de prueba interna
+(beta). R.V se fija en `plugin/CMakeLists.txt` y BBB es el número de la
+ejecución de la CI, así que cada compilación tiene uno distinto. Ejemplo:
+`2.1.125` es la beta 125 de la release 2, actualización 1; la release
+definitiva se publicaría como `2.0.0`.
+
+La versión aparece en el nombre del zip, en `UniversalEFB/VERSION.txt`, en la
+cabecera de la EFB y en `Log.txt` de X-Plane.
 
 ## Cómo funciona
 
