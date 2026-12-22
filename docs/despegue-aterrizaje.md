@@ -74,9 +74,26 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   y el CARGO; PAX es el resto de la carga que hay en X-Plane. Al abrir la
   página solo se aplica un OFP nuevo, para no pisar cambios hechos a mano.
 - Compara OFP y simulador: tipo de avión, OEW, payload, ZFW, combustible y
-  peso en rampa. Avisa si el tipo no coincide, si el OEW difiere más de 50 kg,
-  el payload más de 100 kg, o si falta combustible.
-- El OEW se corrige en el airframe de SimBrief: no se puede cambiar desde aquí.
+  peso en rampa. Avisa si el tipo no coincide, si el payload difiere más de
+  100 kg o si en tierra falta combustible.
+- El OEW bueno es el de X-Plane. El de SimBrief es el de su airframe: la
+  diferencia se enseña, pero no se marca como error.
+
+## Combustible al aterrizar y LW
+
+LW = ZFW + LANDING FUEL, que se estima así:
+
+- **En tierra**: FOB − rodaje − TRIP FUEL. TRIP FUEL sale del OFP o se escribe.
+  A menos de 5 NM del aeropuerto elegido se usa el FOB, porque ya ha llegado.
+- **En vuelo**: FOB − consumo medido × tiempo hasta el aeropuerto. El consumo
+  se mide por lo que baja el combustible en vuelo nivelado (mínimo 1 minuto,
+  media de 5), así que vale para cualquier avión. La distancia es en línea
+  recta, corregida con la relación ruta/línea recta del OFP o un 10 % más.
+  Mientras no haya medida se usa la parte del TRIP FUEL que falta.
+- Avisa si con esas cifras no llega el combustible.
+
+En vuelo, el clima «del simulador» es el que hay donde está el avión, no el del
+destino: para el aterrizaje conviene escribir el del ATIS.
 
 ## Unidades, nombres y empuje
 

@@ -241,7 +241,7 @@ std::string to_json(const SimSnapshot &s) {
     num("hdgTrue", s.heading_true_deg, 1);
     num("vsFpm", s.vs_fpm, 0);
     num("weightKg", s.weight_kg, 0);
-    num("fuelKg", s.fuel_kg, 0);
+    num("fuelKg", s.fuel_kg, 2);  // decimals: tablets measure the burn from it
     num("payloadKg", s.payload_kg, 0);
     out += ",\"onGround\":";
     out += s.on_ground ? "true" : "false";

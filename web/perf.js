@@ -333,7 +333,66 @@
     if (Math.abs(wind.cross) > maxCross) out.push(`Crosswind ${Math.round(Math.abs(wind.cross))} kt exceeds the typical ${maxCross} kt limit.`);
   }
 
+  // --- Combustible al aterrizar ----------------------------------------------
+
+  function distanceNm(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180;
+    const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
+      Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+    return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  // Mide el consumo (kg/h) por lo que baja el combustible, así vale para
+  // cualquier avión. Solo cuenta en vuelo nivelado: subiendo se gasta mucho
+  // más y bajando mucho menos, y no sirven para lo que queda de ruta.
+  function burnMeter() {
+    const WINDOW_S = 300, MIN_S = 60;
+    let last = null, steps = [], aircraft = null, rate = NaN;
+    const reset = () => { steps = []; rate = NaN; };
+    return {
+      add(s) {
+        if (s.aircraft !== aircraft) { aircraft = s.aircraft; last = null; reset(); }
+        if (!Number.isFinite(s.fuelKg) || !Number.isFinite(s.simTime)) return;
+        if (!last) { last = s; return; }
+        const dt = s.simTime - last.simTime;
+        if (dt >= 0 && dt < 5) return;
+        const used = last.fuelKg - s.fuelKg;
+        const moved = s.lat !== last.lat || s.lon !== last.lon;  // en pausa no
+        if (s.onGround || dt < 0 || used < 0) reset();
+        else if (dt < 30 && moved && Math.abs(s.vsFpm) < 500 && Math.abs(last.vsFpm) < 500) {
+          steps.push({ dt, used });
+          let total = steps.reduce((t, x) => t + x.dt, 0);
+          while (total - steps[0].dt >= WINDOW_S) total -= steps.shift().dt;
+          if (total >= MIN_S) rate = steps.reduce((t, x) => t + x.used, 0) / total * 3600;
+        }
+        last = s;
+      },
+      kgPerHour: () => rate,
+    };
+  }
+
+  // Combustible que quedará al aterrizar y de dónde sale el dato.
+  // q: fuelKg, onGround, gsKt, distNm (en línea recta al destino), burnKgH,
+  // tripKg, taxiKg, routeFactor (ruta / línea recta) y tripNm (línea recta
+  // del viaje completo).
+  function landingFuel(q) {
+    const at = (kg, source) => ({ kg: Math.max(0, kg), source, short: kg < 0 });
+    if (q.onGround) {
+      if (q.distNm < 5) return at(q.fuelKg, 'arrived');
+      if (q.tripKg > 0) return at(q.fuelKg - (q.taxiKg || 0) - q.tripKg, 'plan');
+      return at(q.fuelKg, 'none');
+    }
+    if (q.burnKgH > 0 && q.gsKt > 40 && Number.isFinite(q.distNm)) {
+      return at(q.fuelKg - q.burnKgH * q.distNm * (q.routeFactor || 1.1) / q.gsKt, 'measured');
+    }
+    if (q.tripKg > 0 && q.tripNm > 0 && Number.isFinite(q.distNm)) {
+      return at(q.fuelKg - q.tripKg * Math.min(1, q.distNm / q.tripNm), 'plan');
+    }
+    return at(q.fuelKg, 'none');
+  }
+
   const api = {
+    distanceNm, burnMeter, landingFuel,
     pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
     aircraftModel, computeTakeoff, computeLanding, thrustOptions, parseThrust, takeoffTrim,
   };

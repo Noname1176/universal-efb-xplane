@@ -221,6 +221,9 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 /* Combustible: siempre el del avión, no se escribe. */
 .inputs input.sim { color: var(--accent); border-style: dashed; background: var(--panel); }
 
+[data-only][hidden] { display: none !important; }
+.hint.bad { color: var(--bad); font-weight: 600; }
+
 /* SimBrief: OFP frente a simulador. */
 .cmp { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 4px 6px; }
