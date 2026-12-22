@@ -121,6 +121,18 @@ test('centro de gravedad: trim y velocidades', () => {
   assert.ok(P.computeTakeoff(a, { ...base, cgMac: 50 }).warnings.some((w) => w.startsWith('CG')));
 });
 
+test('VFS: por encima de V2 y sube con el peso', () => {
+  const at = (acf, icao, kg) => P.computeTakeoff(P.aircraftModel(acf, icao), { ...env, weightKg: kg, rwy: rwy(4000), flapIndex: 1, thrustMode: '0' });
+  // E195 a 43,1 t: 195 kt.
+  const e = at({ ...a332, vs: 150, vso: 120, mtowKg: 52290, maxThrust: 82000 }, 'E195', 43090);
+  assert.ok(Math.abs(e.vfs - 195) <= 2, String(e.vfs));
+  assert.ok(at(a332, 'A332', 230000).vfs > at(a332, 'A332', 180000).vfs);
+  assert.ok(e.vfs > e.v2);
+  assert.equal(at(c172, 'C172', 1000).vfs, null);
+  const l = P.computeLanding(P.aircraftModel(a332, 'A332'), { ...env, weightKg: 170000, rwy: rwy(4000), flapIndex: 1, brakeIndex: 1 });
+  assert.ok(l.vac >= l.vref && l.vfs > l.vac);
+});
+
 test('combustible al aterrizar', () => {
   const q = { fuelKg: 4880, onGround: true, gsKt: 0, distNm: 260, tripKg: 2124, taxiKg: 181, tripNm: 260 };
   assert.equal(P.landingFuel(q).kg, 2575);
@@ -155,20 +167,25 @@ test('medidor de consumo: mide en nivel, ignora subida, pausa y repostaje', () =
 
 test('FMS: páginas por familia, pesos y marcas', () => {
   const to = { icao: 'LEMD', rwy: '36R', zfwKg: 39337, fuelKg: 4880, weightKg: 44217, qnhHpa: 1020, oatC: 8, windDir: 0, windKt: 2, cg: NaN,
-    r: { flaps: '2', thrust: 'TO-1 + FLEX 57 °C', v1: 138, vr: 143, v2: 147, trim: null } };
+    r: { flaps: '2', thrustName: 'TO-1 + FLEX', flexTempC: 57, v1: 138, vr: 143, v2: 147, vfs: 197, trim: null } };
   const x = { fam: 'ejet', ofp: null, to, ldg: null, unit: 'kg', qnh: (v) => `${v} hPa` };
   const s = F.sections(x);
   assert.deepEqual(s.map((p) => p.title), ['RTE', 'PERF INIT', 'TAKEOFF', 'LANDING']);
   assert.equal(s[0].rows.length, 0);
   assert.ok(s[0].missing && s[3].missing);
   assert.equal(s[1].rows[0].value, '39337');
-  assert.deepEqual(s[2].rows.map((r) => r.label), ['RWY', 'FLAPS', 'THRUST', 'OAT', 'V1', 'VR', 'V2']);
+  assert.deepEqual(s[2].rows.map((r) => r.label), ['RWY', 'WIND', 'OAT', 'QNH', 'FLAPS', 'THRUST', 'TEMP SELECT', 'V1', 'VR', 'V2', 'VFS']);
+  assert.equal(s[2].rows[1].value, '360/02');
+  assert.equal(s[2].rows[3].value, '1020 hPa');
+  const rated = F.sections({ ...x, fam: 'airbus', to: { ...to, cg: 24.9, r: { ...to.r, flexTempC: null } } })[2].rows.map((r) => r.label);
+  assert.ok(rated.includes('C.G.') && !rated.some((l) => l.includes('TEMP')));
+  assert.ok(F.sections({ ...x, fam: 'airbus' })[2].rows.some((r) => r.label === 'FLEX TO TEMP'));
   assert.equal(F.sections({ ...x, fam: 'airbus' })[1].rows[0].value, '39.3');
   const fuel = s[1].rows[1];
   assert.equal(F.markState(undefined, fuel), '');
   assert.equal(F.markState(fuel, { ...fuel, num: 4850, value: '4850' }), 'done');
   assert.equal(F.markState(fuel, { ...fuel, num: 4500, value: '4500' }), 'changed');
-  const v1 = s[2].rows[4];
+  const v1 = s[2].rows.find((r) => r.label === 'V1');
   assert.equal(F.markState(v1, { ...v1, num: 139, value: '139' }), 'changed');
 });
 

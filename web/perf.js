@@ -169,6 +169,16 @@
     return { vsTo, vr, vlof: vr + 3, v2 };
   }
 
+  // VFS: velocidad de segmento final, con flaps arriba. Se toma sobre la
+  // pérdida media entre limpio y aterrizaje, con el factor que da los 195 kt
+  // de un E195 a 43,1 t; nunca por debajo de 1,25 veces la pérdida limpia.
+  function finalSegmentSpeed(m, weightKg) {
+    if (m.cat === 'piston') return null;
+    const w = Math.sqrt(weightKg / (m.mtow || weightKg));
+    const floor = 1.25 * m.vs * w;
+    return m.cat === 'jet' ? Math.max(floor, 1.59 * (m.vs + m.vso) / 2 * w) : floor;
+  }
+
   // Aceleración media en la carrera (m/s²). Calibrada a ojo con A330, B737,
   // ATR 72 y C172 en sus manuales: no es exacta, pero da el orden correcto.
   function meanAccel(m, weightKg, atm, tempC, isaC, vlofTasMs, derate = 0) {
@@ -229,9 +239,11 @@
     }
     if (wantFlex && thrust.mode !== 'FLEX') warnings.push(`No margin for ${t.flex}: use full ${t.ratings[rating]} thrust.`);
     const ratingName = t.ratings[rating];
-    const thrustText = thrust.mode === 'FLEX'
-      ? `${ratingName === 'TOGA' ? '' : `${ratingName} + `}${t.flex} ${thrust.tempC} °C`
+    const thrustName = thrust.mode === 'FLEX'
+      ? `${ratingName === 'TOGA' ? '' : `${ratingName} + `}${t.flex}`
       : ratingName;
+    const thrustText = thrust.mode === 'FLEX' ? `${thrustName} ${thrust.tempC} °C` : thrustName;
+    const vfs = finalSegmentSpeed(m, inp.weightKg);
 
     const ratio = run.todr / tora;
     let v1 = null;
@@ -253,8 +265,10 @@
       v1: v1 === null ? null : Math.round(v1),
       vr: Math.round(sp.vr),
       v2: sp.v2 === null ? null : Math.round(sp.v2),
+      vfs: vfs === null ? null : Math.round(vfs),
       flaps: m.labels.to[inp.flapIndex],
       thrust: thrustText,
+      thrustName,
       flexTempC: thrust.tempC,
       trim: takeoffTrim(m, inp.cgMac),
       rollM: run.roll,
@@ -288,6 +302,11 @@
     const add = m.cat === 'piston' ? 10 : Math.min(15, Math.max(5, wind.head / 3));
     const vapp = vref + add;
 
+    // VAC: subida de aproximación (frustrada) con los flaps recogidos a la
+    // posición intermedia, 1,2 veces la pérdida ahí; nunca por debajo de VREF.
+    const vac = m.cat === 'piston' ? null : Math.max(vref, 1.2 * (m.vs + m.vso) / 2 * w);
+    const vfs = finalSegmentSpeed(m, inp.weightKg);
+
     const pa = pressureAltitudeFt(inp.elevFt, inp.qnhHpa);
     const atm = atmosphere(pa, inp.oatC);
     const hw = factoredWind(wind.head) * KT;
@@ -313,6 +332,8 @@
     return {
       vref: Math.round(vref),
       vapp: Math.round(vapp),
+      vac: vac === null ? null : Math.round(vac),
+      vfs: vfs === null ? null : Math.round(vfs),
       flaps: m.labels.ldg[inp.flapIndex],
       brake: m.labels.brake[inp.brakeIndex ?? 1],
       actualM: actual,

@@ -34,6 +34,7 @@ struct SimSnapshot {
     double weight_kg = 0.0;       // total weight (m_total)
     double fuel_kg = 0.0;         // total fuel on board
     double payload_kg = 0.0;      // m_fixed: people, cargo
+    double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
 
     // Weather at the aircraft. NaN when the sim does not provide it.
