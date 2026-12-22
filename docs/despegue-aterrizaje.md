@@ -100,7 +100,9 @@ Airbus, PERF INIT y TAKEOFF REF en Boeing…) y pueden variar según el avión.
 Airbus y Boeing llevan los pesos en miles. Al tocar una línea se marca como
 tecleada; si después cambia (más de 100 kg en los pesos), sale CHANGED. Las
 marcas son de cada tablet y se borran al recargar la página. El viento va en
-grados verdaderos.
+grados verdaderos y el QNH en la unidad elegida en la cabecera. Con empuje
+reducido, la temperatura supuesta va en su propia línea (FLEX TO TEMP en Airbus,
+SEL TEMP en Boeing, TEMP SELECT en el resto); con empuje completo no sale.
 
 ## Combustible al aterrizar y LW
 
@@ -130,7 +132,17 @@ destino: para el aterrizaje conviene escribir el del ATIS.
   FLEX; avionetas y turbohélices MAX PWR. TO-1/TO-2 restan un 10/20 % y en los
   E-Jets TO-2/TO-3 un 6/12 % (aproximado). FLEX/ATM nunca bajan más del 25 %
   del régimen elegido.
-- **CG (% MAC)** en despegue: un CG adelantado sube un poco las velocidades
+- **VFS** (velocidad de segmento final, flaps arriba): 1,59 veces la pérdida
+  media entre limpio y aterrizaje al peso de despegue, y nunca menos de 1,25
+  veces la limpia. El factor sale de un solo punto, el E195 a 43,1 t (195 kt).
+  En turbohélices es 1,25 veces la pérdida limpia; en avionetas no sale.
+- **VAC** (subida de aproximación, en la frustrada): 1,2 veces la pérdida con
+  flaps intermedios al LW, y nunca menos que VREF. Es una estimación sin
+  contrastar con ningún avión. En aterrizaje también sale la VFS, al LW.
+- **QNH en inHg**: en TAKEOFF y LANDING va sin punto (2992); 29.92 también vale.
+- **CG (% MAC)** en despegue: se lee de X-Plane 12 (`cg_offset_z_mac`). Si se
+  escribe a mano deja de seguirlo hasta vaciar la casilla o pulsar «Get sim
+  weights». Un CG adelantado sube un poco las velocidades
   (~1 % cada 10 % MAC respecto al 25 %). En Airbus da el THS (unos 2,5° UP con
   el CG al 17 % y 0 hacia el 31 %) y en el 737 las unidades de STAB TRIM (unas
   7,5 al 10 % y 3 al 30 %). Son aproximaciones lineales, no las tablas del
@@ -171,8 +183,7 @@ entre varias pestañas del navegador como el plugin.
 - Comprobar en X-Plane 12 que el viento, la temperatura y el QNH coinciden con
   los del simulador (algunos datarefs cambiaron de nombre entre XP11 y XP12;
   el plugin prueba varios).
-- Peso máximo al aterrizaje y centro de gravedad (trim), que X-Plane no da de
-  forma fiable.
+- Peso máximo al aterrizaje, que X-Plane no da de forma fiable.
 - Perfiles con datos reales para los aviones más usados.
 
 ## Posibles mejoras
@@ -181,8 +192,6 @@ entre varias pestañas del navegador como el plugin.
   la de aterrizaje y el peso máximo, para aviones de terceros que traigan
   valores raros en Plane Maker. Se quitó para usar siempre los de Plane Maker;
   `aircraftModel()` en `web/perf.js` ya acepta esas correcciones.
-- Leer el CG del simulador. X-Plane da el desplazamiento del CG en metros, no
-  en % MAC, y hace falta la cuerda media de cada avión.
 - Tablas reales de compensador para más familias (777/787, E-Jets).
 - Enviar los datos al FMS/MCDU, avión por avión, cuando sepamos cómo. De momento
   los teclea el piloto.

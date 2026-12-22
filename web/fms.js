@@ -15,6 +15,9 @@
     generic: { route: 'ROUTE', perf: 'WEIGHTS', to: 'TAKEOFF', ldg: 'APPROACH' },
   };
 
+  // Nombre de la temperatura supuesta (despegue con FLEX/ATM) en cada familia.
+  const TEMP_NAME = { airbus: 'FLEX TO TEMP', b737: 'SEL TEMP', boeing: 'SEL TEMP' };
+
   // x: { fam, ofp, to, ldg, unit: 'kg'|'lb', qnh(hPa) -> texto }
   // to y ldg: { icao, rwy, zfwKg, fuelKg, weightKg, qnhHpa, oatC, windDir, windKt, cg, r }
   // o null si falta algún dato en esa pestaña.
@@ -38,6 +41,7 @@
       const v = unit === 'lb' ? kg * 2.20462 : kg;
       return { label, value: thousands ? (v / 1000).toFixed(1) : String(Math.round(v)), unit: wUnit, num: kg, tol: 100 };
     };
+    const qnhRow = (d) => ({ ...text('QNH', qnh(d.qnhHpa)), num: d.qnhHpa, tol: 0.6 });
     const wind = (d) => ({
       label: 'WIND', value: `${String(Math.round(d.windDir) % 360 || 360).padStart(3, '0')}/${String(Math.round(d.windKt)).padStart(2, '0')}`, unit: '°T/kt',
     });
@@ -60,25 +64,31 @@
     const r = to?.r;
     page('to', names.to, to ? [
       text('RWY', `${to.icao} ${to.rwy}`),
-      text('FLAPS', r.flaps),
-      text('THRUST', r.thrust),
+      wind(to),
       int('OAT', to.oatC, '°C', 1),
+      qnhRow(to),
+      text('FLAPS', r.flaps),
+      text('THRUST', r.thrustName),
+      r.flexTempC === null ? null : int(TEMP_NAME[fam] || 'TEMP SELECT', r.flexTempC, '°C'),
       r.v1 === null ? null : int('V1', r.v1, 'kt'),
       int('VR', r.vr, 'kt'),
       r.v2 === null ? null : int('V2', r.v2, 'kt'),
-      Number.isFinite(to.cg) ? { label: 'CG', value: to.cg.toFixed(1), unit: '% MAC' } : null,
+      r.vfs === null ? null : int('VFS', r.vfs, 'kt'),
+      Number.isFinite(to.cg) ? { label: 'C.G.', value: to.cg.toFixed(1), unit: '% MAC', num: to.cg, tol: 0.5 } : null,
       r.trim ? text(r.trim.name, r.trim.value) : null,
     ] : [], to ? '' : 'Complete the TAKEOFF page.');
 
     page('ldg', names.ldg, ldg ? [
       text('RWY', `${ldg.icao} ${ldg.rwy}`),
-      { ...text('QNH', qnh(ldg.qnhHpa)), num: ldg.qnhHpa, tol: 0.6 },
+      qnhRow(ldg),
       int('OAT', ldg.oatC, '°C', 1),
       wind(ldg),
       text('FLAPS', ldg.r.flaps),
       weight('LW', ldg.weightKg),
       int('VREF', ldg.r.vref, 'kt'),
       int('VAPP', ldg.r.vapp, 'kt'),
+      ldg.r.vac === null ? null : int('VAC', ldg.r.vac, 'kt'),
+      ldg.r.vfs === null ? null : int('VFS', ldg.r.vfs, 'kt'),
     ] : [], ldg ? '' : 'Complete the LANDING page.');
     return out;
   }

@@ -65,7 +65,7 @@ double read(const Ref &r, double fallback = kNaN) {
 
 struct Refs {
     Ref sim_time, lat, lon, elevation, alt_ind, baro_set, ias, gs, hdg_mag, hdg_true, vs,
-        weight, fuel, payload, on_ground;
+        weight, fuel, payload, cg_mac, on_ground;
     XPLMDataRef icao = nullptr;
     // Weather
     Ref oat, qnh, wind_x, wind_z, wind_dir, wind_speed;
@@ -213,6 +213,7 @@ void sim_data_init() {
     g_refs.weight = find_ref("sim/flightmodel/weight/m_total");
     g_refs.fuel = find_ref("sim/flightmodel/weight/m_fuel_total");
     g_refs.payload = find_ref("sim/flightmodel/weight/m_fixed");
+    g_refs.cg_mac = find_ref("sim/flightmodel2/misc/cg_offset_z_mac");  // X-Plane 12
     g_refs.on_ground = find_ref("sim/flightmodel/failures/onground_any");
 
     // Weather. X-Plane 12 names first, then the X-Plane 11 ones.
@@ -266,6 +267,8 @@ void sim_data_update() {
     s.weight_kg = read(g_refs.weight, 0.0);
     s.fuel_kg = read(g_refs.fuel);
     s.payload_kg = read(g_refs.payload);
+    s.cg_mac_pct = read(g_refs.cg_mac);
+    if (!(s.cg_mac_pct > 0.0 && s.cg_mac_pct < 60.0)) s.cg_mac_pct = kNaN;
     s.on_ground = read(g_refs.on_ground, 0.0) != 0.0;
 
     s.oat_c = read(g_refs.oat);
@@ -358,6 +361,7 @@ std::string to_json(const SimSnapshot &s) {
     num("weightKg", s.weight_kg, 0);
     num("fuelKg", s.fuel_kg, 2);  // decimals: tablets measure the burn from it
     num("payloadKg", s.payload_kg, 0);
+    num("cgMac", s.cg_mac_pct, 1);
     out += ",\"onGround\":";
     out += s.on_ground ? "true" : "false";
     num("oatC", s.oat_c, 1);

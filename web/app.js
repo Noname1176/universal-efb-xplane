@@ -55,6 +55,7 @@
     showUnits();
     panels.forEach((p, i) => p.restore(snaps[i]));
     if (latest) render(latest);
+    renderFms();
   }
   $('unit-w').addEventListener('click', () => changeUnits({ w: units.w === 'kg' ? 'lb' : 'kg' }));
   $('unit-p').addEventListener('click', () => changeUnits({ p: units.p === 'hpa' ? 'inhg' : 'hpa' }));
@@ -130,21 +131,22 @@
     function toUi(k, v) {
       const n = num(v);
       if (WEIGHTS.includes(k)) return Number.isFinite(n) ? String(Math.round(wOut(n))) : '';
-      if (k === 'qnh') return Number.isFinite(n) ? (units.p === 'inhg' ? pOut(n).toFixed(2) : String(Math.round(n))) : '';
+      if (k === 'qnh') return Number.isFinite(n) ? (units.p === 'inhg' ? String(Math.round(pOut(n) * 100)) : String(Math.round(n))) : '';
       return v === undefined || v === null ? '' : String(v);
     }
     function fromUi(k) {
       const n = num(f[k].value);
       if (!Number.isFinite(n)) return NaN;
       if (WEIGHTS.includes(k)) return wIn(n);
-      if (k === 'qnh') return pIn(n);
+      // En inHg se escribe sin punto (2992), pero 29.92 también vale.
+      if (k === 'qnh') return pIn(units.p === 'inhg' && n >= 100 ? n / 100 : n);
       return n;
     }
     function setQnhLimits() {
       const inHg = units.p === 'inhg';
-      f.qnh.step = inHg ? '0.01' : '1';
-      f.qnh.min = inHg ? '26.5' : '900';
-      f.qnh.max = inHg ? '32.5' : '1100';
+      f.qnh.min = inHg ? '2650' : '900';
+      f.qnh.max = inHg ? '3250' : '1100';
+      f.qnh.placeholder = inHg ? '2992' : '1013';
     }
     setQnhLimits();
 
@@ -157,7 +159,7 @@
     }
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
-    const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
+    const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true, cg: saved.followCg ?? true };
 
     const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg', 'flaps', 'thrust', 'brake'];
 
@@ -176,6 +178,7 @@
       }
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
+      v.followCg = follow.cg;
       return v;
     }
 
@@ -207,6 +210,7 @@
       }
       if (typeof data.followWeight === 'boolean') follow.weight = data.followWeight;
       if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
+      if (typeof data.followCg === 'boolean') follow.cg = data.followCg;
       showFollow();
       store.set(saveKey, { ...collect(), ...data });
       if (icaoChanged && data.icao) loadAirport(data.icao, false);
@@ -242,15 +246,20 @@
     function fillFuel(s) {
       if (Number.isFinite(s.fuelKg)) f.fuel.value = toUi('fuel', s.fuelKg);
     }
+    // X-Plane 12 da el CG en % MAC; si no llega, se queda lo que haya escrito.
+    function fillCg(s) {
+      if (Number.isFinite(s.cgMac)) f.cg.value = s.cgMac.toFixed(1);
+    }
     out('tow-label').textContent = isTo ? 'TOW' : 'LW';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
-      const fields = () => [f.empty.value, f.pax.value, f.cargo.value, f.fuel.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      const fields = () => [f.empty.value, f.pax.value, f.cargo.value, f.fuel.value, f.cg.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
       const before = fields();
       fillFuel(s);
       if (follow.weight) fillWeight(s);
       if (follow.wx) fillWeather(s);
+      if (follow.cg) fillCg(s);
       return before !== fields();
     }
 
@@ -517,8 +526,8 @@
         qnhHpa: inp.qnhHpa, oatC: inp.oatC, windDir: inp.windDirTrue, windKt: inp.windKt, cg: inp.cgMac,
       };
       const speeds = isTo
-        ? [['V1', r.v1], ['VR', r.vr], ['V2', r.v2]].filter(([, v]) => v !== null)
-        : [['VREF', r.vref], ['VAPP', r.vapp]];
+        ? [['V1', r.v1], ['VR', r.vr], ['V2', r.v2], ['VFS', r.vfs]].filter(([, v]) => v !== null)
+        : [['VREF', r.vref], ['VAPP', r.vapp], ['VAC', r.vac], ['VFS', r.vfs]].filter(([, v]) => v !== null);
       speedsEl.replaceChildren(...speeds.map(([k, v]) => {
         const d = document.createElement('div');
         d.className = 'speed';
@@ -567,11 +576,19 @@
       if (e.target.name === 'icao' || e.target.name === 'sbuser') return;
       if (['empty', 'pax', 'cargo'].includes(e.target.name)) follow.weight = false;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
+      if (e.target.name === 'cg') follow.cg = false;
       showFollow();
       save(true);
       compute();
     });
     form.addEventListener('change', (e) => {
+      // Dejar el CG vacío vuelve a enlazarlo con el simulador.
+      if (e.target.name === 'cg' && f.cg.value === '') {
+        follow.cg = true;
+        if (latest?.valid) fillCg(latest);
+        save(true);
+        compute();
+      }
       if (e.target.name === 'icao' && f.icao.value.trim().length >= 3) loadAirport(f.icao.value.trim());
     });
     root.querySelector('[data-action="load"]').addEventListener('click', loadAircraft);
@@ -597,8 +614,9 @@
     });
     root.querySelector('[data-action="sim-weight"]').addEventListener('click', () => {
       follow.weight = true;
+      follow.cg = true;
       showFollow();
-      if (latest?.valid) fillWeight(latest);
+      if (latest?.valid) { fillWeight(latest); fillCg(latest); }
       save(true);
       compute();
     });
