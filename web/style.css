@@ -233,3 +233,9 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 .cmp tr.bad td:not(:first-child) { color: var(--bad); font-weight: 700; }
 .cmp tr.info td { color: var(--muted); }
 .ofp .warnings { margin-top: 10px; font-size: 14px; }
+
+/* Cargar el avión. */
+.buttons { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.inputs button.primary { background: var(--accent); border-color: var(--accent); color: #06202e; font-weight: 700; }
+.inputs button:disabled { opacity: 0.45; cursor: default; }
+.hint.good { color: var(--ok); }

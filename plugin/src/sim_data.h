@@ -49,6 +49,21 @@ struct SimSnapshot {
 void sim_data_init();
 void sim_data_update();
 
+// Result of loading the aircraft. error is empty when the weights were
+// written; payload_kg and fuel_kg are what the sim has a moment later, which
+// may differ if the aircraft's own systems changed them back.
+struct LoadResult {
+    std::string error;  // "not_ready", "not_stopped", "bad_value", "over_mtow",
+                        // "over_payload", "over_fuel", "unsupported", "busy", "timeout"
+    double limit_kg = 0.0;  // the limit exceeded by the over_* errors
+    double payload_kg = 0.0;
+    double fuel_kg = 0.0;
+};
+
+// Asks the main thread to load the aircraft and waits for the result. Call it
+// from any thread except X-Plane's main one.
+LoadResult sim_load(double payload_kg, double fuel_kg);
+
 // Safe to call from any thread.
 SimSnapshot sim_data_latest();
 std::string to_json(const SimSnapshot &s);

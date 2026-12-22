@@ -37,12 +37,15 @@ const airports = {
 };
 
 // A330-200 parado en LEMD, con viento del norte.
+// Lo que carga «LOAD AIRCRAFT». EFB_TERCO=1 imita un avión que lo ignora.
+const load = { payloadKg: 29000, fuelKg: 60000 };
+
 function parked() {
   const t = (Date.now() - t0) / 1000;
   return {
     type: 'state', valid: true, version: '0.1.0', simTime: t, aircraft: 'A332',
     lat: 40.4719, lon: -3.5626, elevFt: 1998, altFt: 1862, baroHpa: 1013.2, iasKt: 0, gsKt: 0, hdgMag: 359, hdgTrue: 358,
-    vsFpm: 0, weightKg: 209327, fuelKg: 60000, payloadKg: 29000, onGround: true,
+    vsFpm: 0, weightKg: 120327 + load.payloadKg + load.fuelKg, ...load, onGround: true,
     oatC: 18, qnhHpa: 1018, windDirTrue: 340, windKt: 12,
     acf: { vso: 108, vs: 135, mtowKg: 242000, emptyKg: 120000, engines: 2, engineType: 5, maxThrust: 316000, maxPower: 0 },
   };
@@ -94,6 +97,16 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/state') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify(state()));
+  }
+  if (url.pathname === '/api/load' && req.method === 'POST') {
+    const payloadKg = Number(url.searchParams.get('payloadKg')), fuelKg = Number(url.searchParams.get('fuelKg'));
+    let error = '', limitKg = 0;
+    if (flying || cruising) error = 'not_stopped';
+    else if (120327 + payloadKg + fuelKg > 242000) { error = 'over_mtow'; limitKg = 242000; }
+    else if (!process.env.EFB_TERCO) Object.assign(load, { payloadKg, fuelKg });
+    await new Promise((r) => setTimeout(r, 1000));
+    res.writeHead(error ? 409 : 200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ error, limitKg, ...load }));
   }
   if (url.pathname === '/api/airport') {
     const icao = url.searchParams.get('icao')?.toUpperCase();

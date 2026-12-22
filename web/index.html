@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
   <header>
@@ -89,6 +89,14 @@
             <label><span>CARGO (<span data-unit="w">kg</span>)</span><input name="cargo" type="number" inputmode="numeric" min="0"></label>
           </div>
           <label><span>PAYLOAD: PAX + CARGO (<span data-unit="w">kg</span>)</span><output class="sum" data-out="payload">—</output></label>
+          <div data-only="takeoff">
+            <label><span>FUEL TO LOAD (<span data-unit="w">kg</span>)</span><input name="block" type="number" inputmode="numeric" min="0"></label>
+            <div class="buttons">
+              <button type="button" data-action="ofp-weights">Use OFP weights</button>
+              <button type="button" data-action="load" class="primary">LOAD AIRCRAFT</button>
+            </div>
+            <p class="hint" data-out="load-info" role="status"></p>
+          </div>
         </fieldset>
 
         <fieldset>
@@ -137,7 +145,7 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="perf.js?v=17"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

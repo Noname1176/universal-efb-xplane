@@ -125,7 +125,7 @@
     let retryTimer = null;
 
     // Campos con unidades: se guardan en kg / hPa y se enseñan en las elegidas.
-    const WEIGHTS = ['empty', 'pax', 'cargo', 'fuel', 'trip'];
+    const WEIGHTS = ['empty', 'pax', 'cargo', 'fuel', 'trip', 'block'];
     function toUi(k, v) {
       const n = num(v);
       if (WEIGHTS.includes(k)) return Number.isFinite(n) ? String(Math.round(wOut(n))) : '';
@@ -151,14 +151,14 @@
     const saved = store.get(saveKey);
     // Versiones anteriores guardaban solo «payload»: pasa entero a PAX.
     if (saved.pax === undefined && saved.payload !== undefined) { saved.pax = saved.payload; saved.cargo = '0'; }
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'cg']) {
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg']) {
       if (saved[k] !== undefined && f[k]) f[k].value = toUi(k, saved[k]);
     }
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true };
 
-    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'cg', 'flaps', 'thrust', 'brake'];
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg', 'flaps', 'thrust', 'brake'];
 
     function collect() {
       const v = {};
@@ -220,7 +220,7 @@
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'OEW and payload follow the sim. FOB is always the aircraft fuel.' : 'OEW and payload entered manually. FOB is always the aircraft fuel.';
+      out('weight-src').textContent = follow.weight ? 'OEW and payload follow the sim. FOB is always the aircraft fuel.' : 'OEW and payload entered manually, not read from the aircraft. FOB is always the aircraft fuel.';
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
     }
     showFollow();
@@ -405,7 +405,8 @@
       // SimBrief sí sabe cuánto es carga: CARGO del OFP y PAX el resto de lo
       // cargado en X-Plane (o el del OFP si los pesos van a mano).
       f.cargo.value = toUi('cargo', o.cargo);
-      if (!isTo) f.trip.value = toUi('trip', o.trip);
+      if (isTo) f.block.value = toUi('block', o.block);
+      else f.trip.value = toUi('trip', o.trip);
       if (follow.weight && latest?.valid) fillWeight(latest);
       else f.pax.value = toUi('pax', o.pax);
       if (icao) {
@@ -417,8 +418,59 @@
       }
     }
 
+    // --- Cargar el avión ---
+    // Manda a X-Plane PAX + CARGO y el combustible, y luego enseña lo que ha
+    // quedado cargado de verdad: el avión puede tener su propia lógica.
+    let loading = false;
+    function showLoad(text, cls = '') {
+      out('load-info').textContent = text;
+      out('load-info').className = `hint ${cls}`;
+    }
+    function loadButtons() {
+      const s = latest;
+      root.querySelector('[data-action="load"]').disabled =
+        loading || !s?.valid || !s.onGround || s.gsKt > 1 || f.block.value === '';
+      root.querySelector('[data-action="ofp-weights"]').disabled = loading || !sb.ofp;
+    }
+    async function loadAircraft() {
+      const payload = Math.round((fromUi('pax') || 0) + (fromUi('cargo') || 0));
+      const cargo = fromUi('cargo') || 0;
+      const fuel = Math.round(fromUi('block'));
+      const w = (kg) => `${fmtW(kg)} ${units.w}`;
+      loading = true;
+      loadButtons();
+      showLoad('Loading…');
+      try {
+        const res = await fetch(`api/load?payloadKg=${payload}&fuelKg=${fuel}`, { method: 'POST', headers: { 'X-EFB': '1' } });
+        const r = await res.json();
+        if (r.error) {
+          showLoad({
+            not_stopped: 'The aircraft must be stopped on the ground.',
+            over_mtow: `Not loaded: over the MTOW of ${w(r.limitKg)}.`,
+            over_payload: `Not loaded: the maximum payload is ${w(r.limitKg)}.`,
+            over_fuel: `Not loaded: the tanks hold ${w(r.limitKg)}.`,
+            unsupported: 'This aircraft does not accept weights from the EFB.',
+            busy: 'The other tablet is loading the aircraft.',
+            timeout: 'X-Plane did not answer. Close its menus and try again.',
+          }[r.error] || 'Not loaded: check the figures.', 'bad');
+          return;
+        }
+        const ok = Math.abs(r.payloadKg - payload) <= 20 && Math.abs(r.fuelKg - fuel) <= 20;
+        if (ok) showLoad(`Loaded: payload ${w(r.payloadKg)}, fuel ${w(r.fuelKg)}.`, 'good');
+        else showLoad(`The aircraft changed the load: it has payload ${w(r.payloadKg)} and fuel ${w(r.fuelKg)}. Use its own loading page.`, 'bad');
+        // A partir de aquí manda otra vez lo que hay en el avión.
+        for (const p of panels) p.onLoaded(cargo);
+      } catch {
+        showLoad('No connection to the simulator.', 'bad');
+      } finally {
+        loading = false;
+        loadButtons();
+      }
+    }
+
     function compute() {
       renderOfp();
+      loadButtons();
       const s = latest;
       const speedsEl = out('speeds'), factsEl = out('facts'), warnEl = out('warnings'), bar = out('bar');
       const rwy = airport?.runways.find((r) => r.name === f.rwy.value);
@@ -516,6 +568,18 @@
     form.addEventListener('change', (e) => {
       if (e.target.name === 'icao' && f.icao.value.trim().length >= 3) loadAirport(f.icao.value.trim());
     });
+    root.querySelector('[data-action="load"]').addEventListener('click', loadAircraft);
+    root.querySelector('[data-action="ofp-weights"]').addEventListener('click', () => {
+      const o = sb.ofp;
+      f.pax.value = toUi('pax', o.pax);
+      f.cargo.value = toUi('cargo', o.cargo);
+      f.block.value = toUi('block', o.block);
+      follow.weight = false;  // aún no está cargado
+      showFollow();
+      showLoad('OFP weights ready. Press LOAD AIRCRAFT to send them to X-Plane.');
+      save(true);
+      compute();
+    });
     form.addEventListener('submit', (e) => e.preventDefault());
     root.querySelector('[data-action="nearest"]').addEventListener('click', () => loadAirport(''));
     root.querySelector('[data-action="sim-weather"]').addEventListener('click', () => {
@@ -540,6 +604,14 @@
       // escribir con las nuevas.
       snapshot: () => collect(),
       setSbUser(u) { if (f.sbuser.value !== u) f.sbuser.value = u; },
+      onLoaded(cargo) {
+        follow.weight = true;
+        f.cargo.value = toUi('cargo', cargo);
+        if (latest?.valid) fillWeight(latest);
+        showFollow();
+        save(true);
+        compute();
+      },
       onOfp(o, apply) {
         if (o && apply) applyOfp(o);
         renderOfp();
