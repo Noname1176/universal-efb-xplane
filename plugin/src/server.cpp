@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <memory>
@@ -107,6 +108,35 @@ bool server_start(const std::string &web_root, int port) {
             return;
         }
         res.set_content(to_json(a, dist), "application/json");
+    });
+
+    // Loads the aircraft: POST /api/load?payloadKg=10500&fuelKg=4880. The
+    // X-EFB header stops other web sites open on the tablet from using it:
+    // browsers do not let them add it.
+    svr->Post("/api/load", [](const httplib::Request &req, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        if (!req.has_header("X-EFB")) {
+            res.status = 403;
+            return;
+        }
+        auto number = [&req](const char *key) {
+            const std::string v = req.get_param_value(key);
+            char *end = nullptr;
+            const double d = std::strtod(v.c_str(), &end);
+            return v.empty() || *end ? std::numeric_limits<double>::quiet_NaN() : d;
+        };
+        const LoadResult r = sim_load(number("payloadKg"), number("fuelKg"));
+        std::string out = "{\"error\":";
+        json_append_string(out, r.error);
+        out += ",\"limitKg\":";
+        json_append_number(out, r.limit_kg, 0);
+        out += ",\"payloadKg\":";
+        json_append_number(out, r.payload_kg, 0);
+        out += ",\"fuelKg\":";
+        json_append_number(out, r.fuel_kg, 0);
+        out += "}";
+        if (!r.error.empty()) res.status = 409;
+        res.set_content(out, "application/json");
     });
 
     svr->WebSocket("/ws", [](const httplib::Request &, httplib::ws::WebSocket &ws) {

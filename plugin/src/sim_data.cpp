@@ -1,9 +1,12 @@
 #include "sim_data.h"
 
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <algorithm>
 #include <limits>
 #include <mutex>
 
@@ -68,6 +71,9 @@ struct Refs {
     Ref oat, qnh, wind_x, wind_z, wind_dir, wind_speed;
     // Aircraft
     Ref vso, vs_clean, mtow, empty, engines, engine_type, tmax, pmax;
+    // Loading
+    Ref fuel_capacity;
+    XPLMDataRef tanks = nullptr, tank_ratio = nullptr, station_max = nullptr;
 };
 
 Refs g_refs;
@@ -87,7 +93,109 @@ double wrap360(double deg) {
     return deg < 0 ? deg + 360.0 : deg;
 }
 
+// --- Loading the aircraft ---------------------------------------------------
+// Web requests arrive on server threads but datarefs can only be written on
+// the main one: sim_load() leaves the request here, sim_data_update() carries
+// it out and, kSettle later, reports what the sim really has.
+
+using Clock = std::chrono::steady_clock;
+constexpr int kTanks = 9;
+constexpr int kStations = 9;
+constexpr auto kSettle = std::chrono::milliseconds(1000);
+constexpr auto kLoadTimeout = std::chrono::seconds(4);
+
+enum class LoadPhase { Idle, Requested, Written, Done };
+std::mutex g_load_mutex;
+std::condition_variable g_load_cv;
+LoadPhase g_load_phase = LoadPhase::Idle;
+double g_load_payload = 0.0, g_load_fuel = 0.0;
+Clock::time_point g_load_written;
+LoadResult g_load_result;
+
+LoadResult write_load(const SimSnapshot &s, double payload, double fuel) {
+    LoadResult r;
+    auto fail = [&r](const char *error, double limit = 0.0) {
+        r.error = error;
+        r.limit_kg = limit;
+        return r;
+    };
+    if (!s.on_ground || s.gs_kt > 1.0) return fail("not_stopped");
+    if (!g_refs.payload.ref || !XPLMCanWriteDataRef(g_refs.payload.ref) || !g_refs.tanks ||
+        !XPLMCanWriteDataRef(g_refs.tanks) || !g_refs.tank_ratio) {
+        return fail("unsupported");
+    }
+
+    float station_max[kStations] = {};
+    if (g_refs.station_max) XPLMGetDatavf(g_refs.station_max, station_max, 0, kStations);
+    double payload_max = 0.0;
+    for (float m : station_max) payload_max += std::max(0.0f, m);
+    if (payload_max > 0.0 && payload > payload_max + 1.0) return fail("over_payload", payload_max);
+
+    const double capacity = read(g_refs.fuel_capacity);
+    if (capacity > 0.0 && fuel > capacity + 1.0) return fail("over_fuel", capacity);
+
+    const double empty = s.weight_kg - s.fuel_kg - s.payload_kg;
+    if (s.acf.mtow_kg > 0.0 && empty + payload + fuel > s.acf.mtow_kg + 1.0) {
+        return fail("over_mtow", s.acf.mtow_kg);
+    }
+
+    // Fill every tank in proportion to its size.
+    float ratio[kTanks] = {}, tanks[kTanks] = {};
+    XPLMGetDatavf(g_refs.tank_ratio, ratio, 0, kTanks);
+    double total_ratio = 0.0;
+    for (float x : ratio) total_ratio += std::max(0.0f, x);
+    if (!(total_ratio > 0.0)) return fail("unsupported");
+    for (int i = 0; i < kTanks; ++i) {
+        tanks[i] = static_cast<float>(fuel * std::max(0.0f, ratio[i]) / total_ratio);
+    }
+    // X-Plane shares m_fixed out among the aircraft's payload stations.
+    XPLMSetDataf(g_refs.payload.ref, static_cast<float>(payload));
+    XPLMSetDatavf(g_refs.tanks, tanks, 0, kTanks);
+    return r;
+}
+
+void load_step(const SimSnapshot &s) {
+    std::lock_guard<std::mutex> lock(g_load_mutex);
+    if (g_load_phase == LoadPhase::Requested) {
+        g_load_result = write_load(s, g_load_payload, g_load_fuel);
+        g_load_written = Clock::now();
+        g_load_phase = g_load_result.error.empty() ? LoadPhase::Written : LoadPhase::Done;
+    } else if (g_load_phase == LoadPhase::Written && Clock::now() - g_load_written >= kSettle) {
+        g_load_result.payload_kg = s.payload_kg;
+        g_load_result.fuel_kg = s.fuel_kg;
+        g_load_phase = LoadPhase::Done;
+    }
+    if (g_load_phase == LoadPhase::Done) g_load_cv.notify_all();
+}
+
 }  // namespace
+
+LoadResult sim_load(double payload_kg, double fuel_kg) {
+    LoadResult r;
+    if (!std::isfinite(payload_kg) || !std::isfinite(fuel_kg) || payload_kg < 0 || fuel_kg < 0) {
+        r.error = "bad_value";
+        return r;
+    }
+    if (!sim_data_latest().valid) {
+        r.error = "not_ready";
+        return r;
+    }
+    std::unique_lock<std::mutex> lock(g_load_mutex);
+    if (g_load_phase != LoadPhase::Idle) {
+        r.error = "busy";
+        return r;
+    }
+    g_load_payload = payload_kg;
+    g_load_fuel = fuel_kg;
+    g_load_phase = LoadPhase::Requested;
+    if (g_load_cv.wait_for(lock, kLoadTimeout, [] { return g_load_phase == LoadPhase::Done; })) {
+        r = g_load_result;
+    } else {
+        r.error = "timeout";
+    }
+    g_load_phase = LoadPhase::Idle;  // also drops a request nobody carried out
+    return r;
+}
 
 void sim_data_init() {
     g_refs.sim_time = find_ref("sim/time/total_running_time_sec");
@@ -133,6 +241,11 @@ void sim_data_init() {
     g_refs.engine_type = find_ref("sim/aircraft/prop/acf_en_type");
     g_refs.tmax = find_ref("sim/aircraft/engine/acf_tmax");
     g_refs.pmax = find_ref("sim/aircraft/engine/acf_pmax");
+
+    g_refs.fuel_capacity = find_ref("sim/aircraft/weight/acf_m_fuel_tot");
+    g_refs.tanks = XPLMFindDataRef("sim/flightmodel/weight/m_fuel");
+    g_refs.tank_ratio = XPLMFindDataRef("sim/aircraft/overflow/acf_tank_rat");
+    g_refs.station_max = XPLMFindDataRef("sim/aircraft/weight/acf_m_station_max");
 }
 
 void sim_data_update() {
@@ -179,6 +292,8 @@ void sim_data_update() {
     s.acf.engine_type = static_cast<int>(read(g_refs.engine_type, -1.0));
     s.acf.max_thrust_n = read(g_refs.tmax, 0.0);
     s.acf.max_power_w = read(g_refs.pmax, 0.0);
+
+    load_step(s);
 
     std::lock_guard<std::mutex> lock(g_mutex);
     g_latest = std::move(s);

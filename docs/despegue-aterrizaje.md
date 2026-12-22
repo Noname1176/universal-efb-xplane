@@ -79,6 +79,19 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
 - El OEW bueno es el de X-Plane. El de SimBrief es el de su airframe: la
   diferencia se enseña, pero no se marca como error.
 
+## Cargar el avión (LOAD AIRCRAFT)
+
+En TAKEOFF se escriben PAX, CARGO y FUEL TO LOAD, o se copian del OFP con «Use
+OFP weights», y «LOAD AIRCRAFT» los manda a X-Plane. Solo con el avión parado
+en tierra. No carga nada si se pasa del MTOW, de la carga máxima o de la
+capacidad de los depósitos.
+
+- La carga va a `m_fixed` y X-Plane la reparte entre las estaciones del avión.
+  El combustible va a `m_fuel`, en proporción al tamaño de cada depósito.
+- Un segundo después se lee lo que hay de verdad y se avisa si no coincide:
+  algunos aviones llevan su propia carga y pueden deshacer la nuestra.
+- Ruta: `POST /api/load?payloadKg=&fuelKg=` con la cabecera `X-EFB`.
+
 ## Combustible al aterrizar y LW
 
 LW = ZFW + LANDING FUEL, que se estima así:
@@ -161,3 +174,5 @@ entre varias pestañas del navegador como el plugin.
 - Leer el CG del simulador. X-Plane da el desplazamiento del CG en metros, no
   en % MAC, y hace falta la cuerda media de cada avión.
 - Tablas reales de compensador para más familias (777/787, E-Jets).
+- Enviar los datos al FMS/MCDU, avión por avión, cuando sepamos cómo. De momento
+  los teclea el piloto.
