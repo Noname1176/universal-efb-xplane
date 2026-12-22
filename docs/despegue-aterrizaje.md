@@ -92,6 +92,16 @@ capacidad de los depósitos.
   algunos aviones llevan su propia carga y pueden deshacer la nuestra.
 - Ruta: `POST /api/load?payloadKg=&fuelKg=` con la cabecera `X-EFB`.
 
+## Página FMS
+
+Reúne lo que hay que teclear en el FMS, en orden: ruta (del OFP), pesos,
+despegue y aproximación. Los títulos son los de cada familia (INIT A/B y PERF en
+Airbus, PERF INIT y TAKEOFF REF en Boeing…) y pueden variar según el avión.
+Airbus y Boeing llevan los pesos en miles. Al tocar una línea se marca como
+tecleada; si después cambia (más de 100 kg en los pesos), sale CHANGED. Las
+marcas son de cada tablet y se borran al recargar la página. El viento va en
+grados verdaderos.
+
 ## Combustible al aterrizar y LW
 
 LW = ZFW + LANDING FUEL, que se estima así:

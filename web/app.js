@@ -95,6 +95,7 @@
     for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.view === name));
     for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== `view-${name}`;
     try { localStorage.setItem('efb.view', name); } catch {}
+    renderFms();
   }
   for (const t of tabs) t.addEventListener('click', () => showView(t.dataset.view));
 
@@ -469,6 +470,7 @@
     }
 
     function compute() {
+      result = null;
       renderOfp();
       loadButtons();
       const s = latest;
@@ -510,6 +512,10 @@
         `MTOW ${fmtW(s.acf?.mtowKg)} ${units.w}, ${m.engines} × ${m.cat}.`;
 
       const r = isTo ? P.computeTakeoff(m, inp) : P.computeLanding(m, inp);
+      result = {
+        r, fam: m.fam, icao: airport.icao, rwy: rwy.name, zfwKg: zfw, fuelKg: inp.weightKg - zfw, weightKg: inp.weightKg,
+        qnhHpa: inp.qnhHpa, oatC: inp.oatC, windDir: inp.windDirTrue, windKt: inp.windKt, cg: inp.cgMac,
+      };
       const speeds = isTo
         ? [['V1', r.v1], ['VR', r.vr], ['V2', r.v2]].filter(([, v]) => v !== null)
         : [['VREF', r.vref], ['VAPP', r.vapp]];
@@ -598,11 +604,13 @@
     });
 
     let lastCompute = 0;
+    let result = null;  // último cálculo, para la página FMS
     return {
       kind,
       // Cambio de unidades: se guarda en kg/hPa con las viejas y se vuelve a
       // escribir con las nuevas.
       snapshot: () => collect(),
+      result: () => result,
       setSbUser(u) { if (f.sbuser.value !== u) f.sbuser.value = u; },
       onLoaded(cargo) {
         follow.weight = true;
@@ -651,6 +659,38 @@
     };
   }
 
+  // --- FMS ---------------------------------------------------------------------
+  // Lo que el piloto teclea en el FMS, en orden. Al tocar una línea se marca
+  // como tecleada; si el valor cambia después, sale en ámbar.
+  let marks = {};
+  let fmsHtml = '';
+  function renderFms() {
+    if (!window.EFBFms || $('view-fms').hidden) return;
+    const of = (kind) => panels.find((p) => p.kind === kind)?.result() || null;
+    const to = of('takeoff'), ldg = of('landing');
+    const fam = latest?.aircraft ? P.family(latest.aircraft) : 'generic';
+    const list = EFBFms.sections({ fam, ofp: sb.ofp, to, ldg, unit: units.w, qnh: fmtP });
+    const html = list.map((s) => `<section class="fms-page"><h2>${esc(s.title)}</h2>${s.missing ? `<p class="hint">${esc(s.missing)}</p>` : ''}${
+      s.rows.map((r) => {
+        const state = EFBFms.markState(marks[r.key], r);
+        return `<button type="button" class="fms-row ${state} ${r.wide ? 'wide' : ''}" data-key="${esc(r.key)}" aria-pressed="${state === 'done'}">` +
+          `<span class="k">${esc(r.label)}</span><span class="v">${esc(r.value)}<small>${esc(r.unit)}</small></span>` +
+          `<span class="m">${state === 'done' ? '✓' : state === 'changed' ? 'CHANGED' : ''}</span></button>`;
+      }).join('')}</section>`).join('');
+    if (html === fmsHtml) return;
+    fmsHtml = html;
+    $('fms').innerHTML = html;
+    for (const s of list) for (const r of s.rows) {
+      $('fms').querySelector(`[data-key="${CSS.escape(r.key)}"]`).onclick = () => {
+        if (EFBFms.markState(marks[r.key], r) === 'done') delete marks[r.key];
+        else marks[r.key] = { value: r.value, num: r.num, unit: r.unit };
+        renderFms();
+      };
+    }
+  }
+  $('fms-clear').addEventListener('click', () => { marks = {}; renderFms(); });
+  setInterval(renderFms, 1000);
+
   // Identifica esta tablet para no aplicarnos nuestros propios mensajes.
   const clientId = Math.random().toString(36).slice(2, 10);
   function wsSend(obj) {
@@ -683,6 +723,8 @@
       oew: kg(w.oew), paxCount: Number(w.pax_count), payload, cargo, pax: payload - cargo,
       zfw: kg(w.est_zfw), tow: kg(w.est_tow), ldw: kg(w.est_ldw), ramp: kg(w.est_ramp),
       block: kg(fu.plan_ramp), toFuel: kg(fu.plan_takeoff), ldgFuel: kg(fu.plan_landing),
+      route: str(d.general?.route), crzFt: Number(d.general?.initial_altitude), ci: str(d.general?.costindex),
+      altn: str((Array.isArray(d.alternate) ? d.alternate[0] : d.alternate)?.icao_code),
       trip: kg(fu.enroute_burn), taxi: kg(fu.taxi),
       gcNm: Number(d.general?.gc_distance), routeNm: Number(d.general?.route_distance),
     };

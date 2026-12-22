@@ -12,6 +12,8 @@ const c172 = { vso: 40, vs: 48, mtowKg: 1111, engines: 1, engineType: 0, maxPowe
 const env = { elevFt: 0, qnhHpa: 1013.25, oatC: 15, windDirTrue: 0, windKt: 0, wet: false };
 const rwy = (len) => ({ headingTrue: 0, toraM: len, ldaM: len, surface: 1 });
 
+const F = createRequire(import.meta.url)('../web/fms.js');
+
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
 
@@ -149,6 +151,25 @@ test('medidor de consumo: mide en nivel, ignora subida, pausa y repostaje', () =
   assert.ok(Math.abs(b.kgPerHour() - 2000) < 20, String(b.kgPerHour()));
   fuel += 1000; run(10, 0);
   assert.ok(Number.isNaN(b.kgPerHour()));
+});
+
+test('FMS: páginas por familia, pesos y marcas', () => {
+  const to = { icao: 'LEMD', rwy: '36R', zfwKg: 39337, fuelKg: 4880, weightKg: 44217, qnhHpa: 1020, oatC: 8, windDir: 0, windKt: 2, cg: NaN,
+    r: { flaps: '2', thrust: 'TO-1 + FLEX 57 °C', v1: 138, vr: 143, v2: 147, trim: null } };
+  const x = { fam: 'ejet', ofp: null, to, ldg: null, unit: 'kg', qnh: (v) => `${v} hPa` };
+  const s = F.sections(x);
+  assert.deepEqual(s.map((p) => p.title), ['RTE', 'PERF INIT', 'TAKEOFF', 'LANDING']);
+  assert.equal(s[0].rows.length, 0);
+  assert.ok(s[0].missing && s[3].missing);
+  assert.equal(s[1].rows[0].value, '39337');
+  assert.deepEqual(s[2].rows.map((r) => r.label), ['RWY', 'FLAPS', 'THRUST', 'OAT', 'V1', 'VR', 'V2']);
+  assert.equal(F.sections({ ...x, fam: 'airbus' })[1].rows[0].value, '39.3');
+  const fuel = s[1].rows[1];
+  assert.equal(F.markState(undefined, fuel), '');
+  assert.equal(F.markState(fuel, { ...fuel, num: 4850, value: '4850' }), 'done');
+  assert.equal(F.markState(fuel, { ...fuel, num: 4500, value: '4500' }), 'changed');
+  const v1 = s[2].rows[4];
+  assert.equal(F.markState(v1, { ...v1, num: 139, value: '139' }), 'changed');
 });
 
 console.log(`${n} pruebas correctas`);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header>
@@ -14,6 +14,7 @@
       <button role="tab" data-view="live" aria-selected="true">LIVE</button>
       <button role="tab" data-view="takeoff">TAKEOFF</button>
       <button role="tab" data-view="landing">LANDING</button>
+      <button role="tab" data-view="fms">FMS</button>
     </nav>
     <div class="aircraft" id="aircraft">—</div>
     <div class="units" role="group" aria-label="Units">
@@ -142,10 +143,18 @@
 
   <main id="view-takeoff" class="view" hidden></main>
   <main id="view-landing" class="view" hidden></main>
+  <main id="view-fms" class="view" hidden>
+    <div class="fms-head">
+      <p class="hint">Type these into the FMS from top to bottom. Tap a line once it is entered; it turns amber if its value changes later.</p>
+      <button type="button" id="fms-clear">Clear marks</button>
+    </div>
+    <div id="fms" class="fms"></div>
+  </main>
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="perf.js?v=18"></script>
+  <script src="fms.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>
