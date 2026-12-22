@@ -119,4 +119,36 @@ test('centro de gravedad: trim y velocidades', () => {
   assert.ok(P.computeTakeoff(a, { ...base, cgMac: 50 }).warnings.some((w) => w.startsWith('CG')));
 });
 
+test('combustible al aterrizar', () => {
+  const q = { fuelKg: 4880, onGround: true, gsKt: 0, distNm: 260, tripKg: 2124, taxiKg: 181, tripNm: 260 };
+  assert.equal(P.landingFuel(q).kg, 2575);
+  assert.equal(P.landingFuel({ ...q, distNm: 1 }).kg, 4880);          // ya ha llegado
+  assert.equal(P.landingFuel({ ...q, tripKg: NaN }).source, 'none');
+  const air = { ...q, onGround: false, gsKt: 400, distNm: 100, fuelKg: 3500, routeFactor: 1 };
+  assert.equal(P.landingFuel({ ...air, burnKgH: 2000 }).kg, 3000);
+  assert.equal(P.landingFuel(air).source, 'plan');                     // aún sin medir
+  assert.ok(P.landingFuel({ ...air, burnKgH: 2000, fuelKg: 100 }).short);
+  assert.ok(Math.abs(P.distanceNm(40.4936, -3.5668, 41.2971, 2.0785) - 260) < 5);
+});
+
+test('medidor de consumo: mide en nivel, ignora subida, pausa y repostaje', () => {
+  const b = P.burnMeter();
+  let t = 0, fuel = 5000, lat = 40;
+  const run = (secs, kgH, o = {}) => {
+    for (let i = 0; i < secs; i++) {
+      t++; if (!o.paused) { fuel -= kgH / 3600; lat += 0.001; }
+      b.add({ aircraft: 'E195', simTime: t, fuelKg: fuel, lat, lon: 0, vsFpm: o.vs || 0, onGround: !!o.ground });
+    }
+  };
+  run(300, 4000, { vs: 2000 });
+  assert.ok(Number.isNaN(b.kgPerHour()));
+  run(120, 2000);
+  assert.ok(Math.abs(b.kgPerHour() - 2000) < 20, String(b.kgPerHour()));
+  run(400, 0, { paused: true });
+  run(200, 500, { vs: -1800 });
+  assert.ok(Math.abs(b.kgPerHour() - 2000) < 20, String(b.kgPerHour()));
+  fuel += 1000; run(10, 0);
+  assert.ok(Number.isNaN(b.kgPerHour()));
+});
+
 console.log(`${n} pruebas correctas`);

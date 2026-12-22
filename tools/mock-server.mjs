@@ -4,6 +4,7 @@
 //
 //   node tools/mock-server.mjs [puerto]           A330 parado en LEMD (por defecto)
 //   node tools/mock-server.mjs [puerto] --vuelo   C172 volando un circuito
+//   node tools/mock-server.mjs [puerto] --crucero E195 de LEMD a LEBL, a 20x
 //
 // Sin dependencias: implementa solo lo mínimo de WebSocket (RFC 6455) para
 // enviar mensajes de texto al navegador.
@@ -17,6 +18,7 @@ import { networkInterfaces } from 'node:os';
 
 const args = process.argv.slice(2);
 const flying = args.includes('--vuelo');
+const cruising = args.includes('--crucero');
 const port = Number(args.find((a) => /^\d+$/.test(a)) ?? 8320);
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -48,7 +50,21 @@ function parked() {
 
 // Vuelo simulado: un circuito alrededor de LEMD.
 const t0 = Date.now();
+// E195 en crucero hacia LEBL, 20 veces más rápido para ver bajar el combustible.
+function cruise() {
+  const t = (Date.now() - t0) / 1000 * 20;
+  const k = Math.min(1, 0.3 + t * 420 / 3600 / 260);
+  const fuelKg = 3900 - t * 2100 / 3600;
+  return {
+    ...parked(), aircraft: 'E195', simTime: t, onGround: false, iasKt: 290, gsKt: 420, hdgMag: 78, hdgTrue: 78,
+    lat: 40.4936 + k * 0.8035, lon: -3.5668 + k * 5.6453, elevFt: 25000, altFt: 25000,
+    fuelKg, payloadKg: 10502, weightKg: 28835 + 10502 + fuelKg,
+    acf: { vso: 105, vs: 135, mtowKg: 52290, emptyKg: 28835, engines: 2, engineType: 5, maxThrust: 82000, maxPower: 0 },
+  };
+}
+
 function state() {
+  if (cruising) return cruise();
   if (!flying) return parked();
   const t = (Date.now() - t0) / 1000;
   const angle = t / 120 * 2 * Math.PI;
