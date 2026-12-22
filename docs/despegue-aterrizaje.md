@@ -64,6 +64,20 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   seguir al simulador hasta pulsar «Get sim weights».
 - ZFW = OEW + PAX + CARGO; TOW/LW = ZFW + FOB.
 
+## SimBrief
+
+- Se escribe una vez el usuario o el Pilot ID de SimBrief y se pulsa «Load
+  OFP». La tablet descarga el último OFP directamente de SimBrief (necesita
+  internet) y lo vuelve a leer al abrir la página. El usuario se guarda solo
+  en esa tablet.
+- Rellena el aeropuerto y la pista (origen en despegue, destino en aterrizaje)
+  y el CARGO; PAX es el resto de la carga que hay en X-Plane. Al abrir la
+  página solo se aplica un OFP nuevo, para no pisar cambios hechos a mano.
+- Compara OFP y simulador: tipo de avión, OEW, payload, ZFW, combustible y
+  peso en rampa. Avisa si el tipo no coincide, si el OEW difiere más de 50 kg,
+  el payload más de 100 kg, o si falta combustible.
+- El OEW se corrige en el airframe de SimBrief: no se puede cambiar desde aquí.
+
 ## Unidades, nombres y empuje
 
 - Los botones **KG/LB** y **HPA/INHG** de la cabecera cambian las unidades de
