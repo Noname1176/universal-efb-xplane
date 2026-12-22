@@ -321,7 +321,75 @@
       f.rwy.value = best.name;
     }
 
+    // Tabla OFP frente a simulador y avisos.
+    function renderOfp() {
+      const o = sb.ofp, s = latest;
+      const tbl = out('ofp-cmp'), warn = out('ofp-warn');
+      const warnings = [];
+      if (!o) {
+        out('ofp-info').textContent = sb.status || 'Enter your SimBrief user name or pilot ID.';
+        tbl.hidden = true;
+        warn.replaceChildren();
+        return;
+      }
+      const when = Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '';
+      out('ofp-info').textContent = sb.status ||
+        `${o.flight} · ${o.orig} → ${o.dest} · ${o.type} ${o.reg} · ${o.paxCount} pax · ${when}`;
+      const simType = (s?.aircraft || '').trim().toUpperCase();
+      const have = s?.valid && Number.isFinite(s.weightKg);
+      const gw = have ? s.weightKg : NaN;
+      const fuel = have ? (s.fuelKg || 0) : NaN, payload = have ? (s.payloadKg || 0) : NaN;
+      const rows = [
+        ['OEW', o.oew, gw - fuel - payload, 50],
+        ['PAYLOAD', o.payload, payload, 100],
+        ['ZFW', o.zfw, gw - fuel, 100],
+        ['BLOCK FUEL / FOB', o.block, fuel, 100],
+        ['RAMP WT / GW', o.ramp, gw, 150],
+      ];
+      const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
+      const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
+      let html = `<tr><th></th><th>OFP</th><th>SIM</th><th>Δ</th></tr>`;
+      const typeOk = !simType || !o.type || simType === o.type;
+      html += tr(['TYPE', o.type || '—', simType || '—', typeOk ? '✓' : '✗'], typeOk ? '' : 'bad');
+      for (const [name, plan, sim, tol] of rows) {
+        const d = sim - plan;
+        const ok = !Number.isFinite(d) || Math.abs(d) <= tol;
+        html += tr([name, fmtW(plan), fmtW(sim), Number.isFinite(d) ? sign(d) : '—'], ok ? '' : 'warn');
+      }
+      html += tr(['EST TOW', fmtW(o.tow), '', ''], 'info');
+      html += tr(['EST LW', fmtW(o.ldw), '', ''], 'info');
+      tbl.innerHTML = html;
+      tbl.hidden = false;
+
+      if (!typeOk) warnings.push(`AIRCRAFT TYPE MISMATCH: OFP is ${o.type}, the sim has ${simType}.`);
+      if (have) {
+        const dOew = gw - fuel - payload - o.oew;
+        if (typeOk && Math.abs(dOew) > 50) warnings.push(`OEW differs by ${sign(dOew)} ${units.w} from your SimBrief airframe: set OEW ${fmtW(gw - fuel - payload)} ${units.w} in the airframe.`);
+        if (Math.abs(payload - o.payload) > 100) warnings.push(`Loaded payload differs from the OFP by ${sign(payload - o.payload)} ${units.w}.`);
+        if (fuel + 100 < o.block) warnings.push(`FOB is ${fmtW(o.block - fuel)} ${units.w} below the planned block fuel.`);
+      }
+      warn.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
+    }
+
+    function applyOfp(o) {
+      const icao = isTo ? o.orig : o.dest;
+      const rwy = isTo ? o.origRwy : o.destRwy;
+      // SimBrief sí sabe cuánto es carga: CARGO del OFP y PAX el resto de lo
+      // cargado en X-Plane (o el del OFP si los pesos van a mano).
+      f.cargo.value = toUi('cargo', o.cargo);
+      if (follow.weight && latest?.valid) fillWeight(latest);
+      else f.pax.value = toUi('pax', o.pax);
+      if (icao) {
+        f.icao.value = icao;
+        store.set(saveKey, { ...collect(), rwy });
+        loadAirport(icao, true);
+      } else {
+        save(true);
+      }
+    }
+
     function compute() {
+      renderOfp();
       const s = latest;
       const speedsEl = out('speeds'), factsEl = out('facts'), warnEl = out('warnings'), bar = out('bar');
       const rwy = airport?.runways.find((r) => r.name === f.rwy.value);
@@ -406,8 +474,10 @@
       }));
     }
 
+    try { f.sbuser.value = localStorage.getItem(SB_USER) || ''; } catch {}
+    root.querySelector('[data-action="ofp"]').addEventListener('click', () => loadOfp(f.sbuser.value, true));
     form.addEventListener('input', (e) => {
-      if (e.target.name === 'icao') return;
+      if (e.target.name === 'icao' || e.target.name === 'sbuser') return;
       if (['empty', 'pax', 'cargo'].includes(e.target.name)) follow.weight = false;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
       showFollow();
@@ -440,6 +510,11 @@
       // Cambio de unidades: se guarda en kg/hPa con las viejas y se vuelve a
       // escribir con las nuevas.
       snapshot: () => collect(),
+      setSbUser(u) { if (f.sbuser.value !== u) f.sbuser.value = u; },
+      onOfp(o, apply) {
+        if (o && apply) applyOfp(o);
+        renderOfp();
+      },
       restore(v) {
         setQnhLimits();
         for (const k of [...WEIGHTS, 'qnh']) f[k].value = toUi(k, v[k]);
@@ -481,6 +556,61 @@
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
   }
 
+  // --- SimBrief ----------------------------------------------------------------
+  // La tablet descarga el último OFP directamente de SimBrief (permite CORS).
+  // Solo hace falta el usuario o el ID de SimBrief; se guarda en la tablet.
+  const SB_USER = 'efb.simbrief.user';
+  const SB_APPLIED = 'efb.simbrief.applied';
+  const sb = { ofp: null, status: '' };
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  function parseOfp(d) {
+    if (str(d?.fetch?.status) !== 'Success') throw new Error(str(d?.fetch?.status).replace(/^Error:\s*/, '') || 'No OFP found');
+    const k = str(d.params?.units).toLowerCase().startsWith('lb') ? 0.45359237 : 1;
+    const w = d.weights || {}, fu = d.fuel || {};
+    const kg = (v) => Number(v) * k;
+    const payload = kg(w.payload), cargo = kg(w.cargo);
+    return {
+      id: str(d.params?.request_id),
+      generated: Number(d.params?.time_generated) * 1000,
+      flight: `${str(d.general?.icao_airline)}${str(d.general?.flight_number)}`,
+      type: str(d.aircraft?.icaocode || d.aircraft?.icao_code).toUpperCase(),
+      name: str(d.aircraft?.name), reg: str(d.aircraft?.reg),
+      orig: str(d.origin?.icao_code), origRwy: str(d.origin?.plan_rwy),
+      dest: str(d.destination?.icao_code), destRwy: str(d.destination?.plan_rwy),
+      oew: kg(w.oew), paxCount: Number(w.pax_count), payload, cargo, pax: payload - cargo,
+      zfw: kg(w.est_zfw), tow: kg(w.est_tow), ldw: kg(w.est_ldw), ramp: kg(w.est_ramp),
+      block: kg(fu.plan_ramp), toFuel: kg(fu.plan_takeoff), ldgFuel: kg(fu.plan_landing),
+    };
+  }
+
+  // apply: rellena aeropuertos, pistas y el reparto PAX/CARGO. Al arrancar
+  // solo se aplica un OFP nuevo, para no pisar lo que el piloto cambió.
+  async function loadOfp(user, apply) {
+    user = (user || '').trim();
+    try { localStorage.setItem(SB_USER, user); } catch {}
+    for (const p of panels) p.setSbUser(user);
+    if (!user) { sb.ofp = null; sb.status = ''; panels.forEach((p) => p.onOfp(null, false)); return; }
+    sb.status = 'Loading OFP…';
+    panels.forEach((p) => p.onOfp(sb.ofp, false));
+    const q = /^\d+$/.test(user) ? `userid=${user}` : `username=${encodeURIComponent(user)}`;
+    try {
+      const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${q}&json=1`, { cache: 'no-store' });
+      const o = parseOfp(await res.json());
+      let last = '';
+      try { last = localStorage.getItem(SB_APPLIED) || ''; } catch {}
+      if (apply === undefined) apply = o.id !== last;
+      sb.ofp = o;
+      sb.status = '';
+      if (apply) { try { localStorage.setItem(SB_APPLIED, o.id); } catch {} }
+      panels.forEach((p) => p.onOfp(o, apply));
+    } catch (err) {
+      sb.status = `SimBrief: ${err.message === 'Failed to fetch' ? 'no internet connection on this tablet' : err.message}.`;
+      panels.forEach((p) => p.onOfp(sb.ofp, false));
+    }
+  }
+
   let panels = [];
   if (!P) {
     for (const k of ['takeoff', 'landing']) {
@@ -497,6 +627,7 @@
     }
   }
   showUnits();
+  try { const u = localStorage.getItem(SB_USER); if (u) loadOfp(u); } catch {}
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------

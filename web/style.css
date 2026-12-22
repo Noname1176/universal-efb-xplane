@@ -190,8 +190,8 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
   .results { position: static; padding: 14px 16px; }
   .speed b { font-size: 40px; }
   .facts { grid-template-columns: auto 1fr auto 1fr; gap: 6px 14px; margin: 12px 0; font-size: 15px; }
-  /* Dos columnas que se rellenan de arriba abajo: pista y clima a la
-     izquierda, carga y pesos a la derecha. */
+  /* Dos columnas que se rellenan de arriba abajo: SimBrief y pista a la
+     izquierda; clima, carga y pesos a la derecha. */
   .inputs { columns: 2; column-gap: 14px; }
   .inputs fieldset { break-inside: avoid; display: block; }
   .inputs fieldset:nth-of-type(3) { break-before: column; }
@@ -220,3 +220,13 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 
 /* Combustible: siempre el del avión, no se escribe. */
 .inputs input.sim { color: var(--accent); border-style: dashed; background: var(--panel); }
+
+/* SimBrief: OFP frente a simulador. */
+.cmp { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 4px 6px; }
+.cmp td { padding: 5px 6px; text-align: right; border-top: 1px solid var(--line); }
+.cmp td:first-child, .cmp th:first-child { text-align: left; color: var(--muted); }
+.cmp tr.warn td:not(:first-child) { color: var(--warn); }
+.cmp tr.bad td:not(:first-child) { color: var(--bad); font-weight: 700; }
+.cmp tr.info td { color: var(--muted); }
+.ofp .warnings { margin-top: 10px; font-size: 14px; }
