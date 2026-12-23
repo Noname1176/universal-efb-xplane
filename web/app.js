@@ -378,13 +378,17 @@
       const fuel = have ? (s.fuelKg || 0) : NaN, payload = have ? (s.payloadKg || 0) : NaN;
       // El OEW bueno es el de X-Plane; el de SimBrief es el de su estructura y
       // no se puede cambiar, así que esa diferencia no se marca.
+      // El combustible del plan solo se compara antes de salir. Sin la posición
+      // del origen, en cualquier sitio en tierra.
+      const fromOrig = have ? P.distanceNm(s.lat, s.lon, o.origLat, o.origLon) : NaN;
+      const atOrig = !!s?.onGround && !(fromOrig > 5);
       const oewGap = have ? Math.abs(gw - fuel - payload - o.oew) : 0;
       const rows = [
         ['OEW', o.oew, gw - fuel - payload, Infinity],
         ['PAYLOAD', o.payload, payload, 100],
         ['ZFW', o.zfw, gw - fuel, oewGap + 100],
-        ['BLOCK FUEL / FOB', o.block, fuel, s?.onGround ? 100 : Infinity],
-        ['RAMP WT / GW', o.ramp, gw, s?.onGround ? oewGap + 150 : Infinity],
+        ['BLOCK FUEL / FOB', o.block, fuel, atOrig ? 100 : Infinity],
+        ['RAMP WT / GW', o.ramp, gw, atOrig ? oewGap + 150 : Infinity],
       ];
       const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
       const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
@@ -404,7 +408,7 @@
       if (!typeOk) warnings.push(`AIRCRAFT TYPE MISMATCH: OFP is ${o.type}, the sim has ${simType}.`);
       if (have) {
         if (Math.abs(payload - o.payload) > 100) warnings.push(`Loaded payload differs from the OFP by ${sign(payload - o.payload)} ${units.w}.`);
-        if (s.onGround && fuel + 100 < o.block) warnings.push(`FOB is ${fmtW(o.block - fuel)} ${units.w} below the planned block fuel.`);
+        if (atOrig && fuel + 100 < o.block) warnings.push(`FOB is ${fmtW(o.block - fuel)} ${units.w} below the planned block fuel.`);
       }
       warn.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
     }
@@ -750,6 +754,7 @@
       route: str(d.general?.route), crzFt: Number(d.general?.initial_altitude), ci: str(d.general?.costindex),
       altn: str((Array.isArray(d.alternate) ? d.alternate[0] : d.alternate)?.icao_code),
       trip: kg(fu.enroute_burn), taxi: kg(fu.taxi),
+      origLat: Number(d.origin?.pos_lat), origLon: Number(d.origin?.pos_long),
       gcNm: Number(d.general?.gc_distance), routeNm: Number(d.general?.route_distance),
     };
   }

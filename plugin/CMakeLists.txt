@@ -60,6 +60,7 @@ FetchContent_MakeAvailable(httplib)
 add_library(UniversalEFB MODULE
   src/plugin.cpp
   src/sim_data.cpp
+  src/flight_log.cpp
   src/apt_db.cpp
   src/server.cpp)
 

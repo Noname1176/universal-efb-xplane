@@ -12,6 +12,7 @@
 #include "XPLMProcessing.h"
 #include "XPLMUtilities.h"
 #include "apt_db.h"
+#include "flight_log.h"
 #include "server.h"
 #include "sim_data.h"
 
@@ -37,6 +38,7 @@ std::string web_root() {
 
 float flight_loop(float, float, int, void *) {
     efb::sim_data_update();
+    efb::flight_log_update(efb::sim_data_latest());
     return kUpdateInterval;
 }
 
@@ -51,6 +53,7 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     char root[2048] = {};
     XPLMGetSystemPath(root);
     g_xplane_root = root;
+    efb::flight_log_init(g_xplane_root + "Output/UniversalEFB");
     log(std::string("version ") + EFB_VERSION + " loaded");
     return 1;
 }
