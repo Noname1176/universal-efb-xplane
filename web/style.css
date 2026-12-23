@@ -34,7 +34,7 @@ header {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 14px 20px;
+  padding: 5px 14px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -60,8 +60,8 @@ header {
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 10px;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 36px;
   font-size: 18px;
   cursor: pointer;
 }
@@ -102,7 +102,7 @@ header {
 
 body.stale .tile p { opacity: 0.4; }
 
-footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
 
 @media (max-width: 480px) {
   .tile.wide { grid-column: span 1; }
@@ -130,92 +130,100 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 
 /* --- Despegue y aterrizaje ----------------------------------------------- */
 
+/* Todo cabe sin desplazarse en una tablet de 10": tres columnas en apaisado
+   (OFP y pista, carga y pesos, resultados) y dos en vertical con los
+   resultados debajo. */
 .perf {
-  flex: 1;
   display: grid;
-  grid-template-columns: minmax(300px, 420px) 1fr;
-  gap: 20px;
-  padding: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 8px 10px;
+  padding: 4px 14px 8px;
   align-items: start;
 }
+.inputs { display: contents; }
+.col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
 .inputs fieldset {
-  border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
-  margin: 0 0 14px; padding: 12px 16px 16px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+  margin: 0; padding: 0 12px 8px; min-width: 0;
 }
-.inputs legend { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 6px; }
-.inputs label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin-top: 10px; flex: 1; }
+.inputs legend { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 6px; }
+.inputs label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); margin-top: 4px; flex: 1; min-width: 0; white-space: nowrap; }
+.inputs label.w2 { flex: 2; }
 .inputs label[hidden] { display: none; }
-.inputs .row { display: flex; gap: 10px; align-items: flex-end; }
-.inputs input, .inputs select, .inputs button {
-  font: inherit; font-size: 17px; color: var(--text); background: var(--bg);
-  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%;
+.inputs .row { display: flex; gap: 8px; align-items: flex-end; }
+.inputs .row.act { align-items: center; margin-top: 6px; }
+.inputs .row.act .hint { margin: 0; }
+.inputs input, .inputs select, .inputs button, .inputs output.sum {
+  font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 9px; padding: 5px 9px; min-height: 36px; width: 100%; min-width: 0;
 }
+.inputs input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.inputs input::-webkit-inner-spin-button { display: none; }
 .inputs input[name="icao"] { text-transform: uppercase; letter-spacing: 0.08em; }
-.inputs button { width: auto; margin-top: 10px; cursor: pointer; background: var(--line); white-space: nowrap; }
-.inputs details { margin-top: 14px; }
-.inputs summary { cursor: pointer; color: var(--accent); font-size: 14px; }
-.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.inputs button { width: auto; font-size: 15px; cursor: pointer; background: var(--line); white-space: nowrap; }
+.inputs details { margin-top: 6px; }
+.inputs summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.hint:empty { display: none; }
 
-.results {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px;
-  position: sticky; top: 12px;
-}
-.speeds { display: flex; gap: 12px; flex-wrap: wrap; }
+.results { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; margin-top: 7px; }
+.speeds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.speeds .hint { grid-column: 1 / -1; }
 .speed {
-  flex: 1; min-width: 110px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
-  padding: 12px 16px; display: flex; flex-direction: column;
+  min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  padding: 6px 12px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 6px;
 }
-.speed span { color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: 0.06em; }
-.speed b { font-size: 48px; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
+.speed span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; }
+.speed b { font-size: 38px; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
 .speed small { color: var(--muted); }
 
-.facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin: 18px 0; font-size: 17px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 10px 0; font-size: 15px; }
+.facts:empty { display: none; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.runway-bar { position: relative; height: 30px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.runway-bar { position: relative; height: 26px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
 .runway-bar[hidden] { display: none; }
 .runway-bar .fill { height: 100%; background: var(--ok); opacity: 0.55; }
 .runway-bar[data-level="warn"] .fill { background: var(--warn); }
 .runway-bar[data-level="bad"] .fill { background: var(--bad); }
 .runway-bar span { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 12px; font-size: 14px; }
 
-.warnings { margin: 14px 0 0; padding-left: 20px; color: var(--warn); }
+.warnings { margin: 8px 0 0; padding-left: 20px; color: var(--warn); }
 .warnings li { margin-bottom: 4px; }
 
-/* Tablet en vertical o pantalla estrecha: resultados arriba, datos debajo. */
+/* Tablet en vertical: datos en dos columnas y resultados debajo. */
 @media (max-width: 1000px) {
-  .perf { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
-  .results { position: static; padding: 14px 16px; }
-  .speed b { font-size: 40px; }
-  .facts { grid-template-columns: auto 1fr auto 1fr; gap: 6px 14px; margin: 12px 0; font-size: 15px; }
-  /* Dos columnas que se rellenan de arriba abajo: SimBrief y pista a la
-     izquierda; clima, carga y pesos a la derecha. */
-  .inputs { columns: 2; column-gap: 14px; }
-  .inputs fieldset { break-inside: avoid; display: block; }
-  .inputs fieldset:nth-of-type(3) { break-before: column; }
-  .inputs fieldset { padding: 8px 12px 12px; }
-  .inputs label { margin-top: 8px; }
-  .inputs input, .inputs select, .inputs button, .inputs output.sum { padding: 8px 10px; min-height: 40px; font-size: 16px; }
+  .perf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .results { grid-column: 1 / -1; margin-top: 0; }
+  .speeds { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: auto 1fr auto 1fr; }
+}
+@media (min-width: 601px) and (max-width: 1000px) and (min-height: 1060px) {
+  .inputs input, .inputs select, .inputs button, .inputs output.sum { min-height: 42px; }
+  .inputs fieldset { padding-bottom: 12px; }
+  .col { gap: 10px; }
+  .perf { gap: 10px; padding: 10px 14px; }
+  .fms .fms-row { min-height: 36px; }
+  .speed b { font-size: 44px; }
+  .facts { font-size: 16px; }
 }
 
-/* Móvil: una sola columna. */
+/* Móvil: una sola columna, con desplazamiento. */
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
-  .inputs { display: block; columns: 1; }
-  .inputs fieldset:nth-of-type(3) { break-before: auto; }
+  .perf { grid-template-columns: minmax(0, 1fr); }
+  .speeds { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
   .facts { grid-template-columns: auto 1fr; }
-  .speed { min-width: 0; padding: 10px 12px; }
-  .speed b { font-size: 34px; }
 }
+
+/* El aviso legal va en LIVE; las otras pestañas necesitan el sitio. */
+body:not([data-view="live"]) footer { display: none; }
 
 .error { margin: 20px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--bad); color: var(--bad); }
 
-.inputs output.sum {
-  font-size: 17px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums;
-  background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px;
-}
+.inputs output.sum { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; background: var(--panel); border-style: dashed; display: flex; align-items: center; }
 .tag:empty { display: none; }
 
 /* Combustible: siempre el del avión, no se escribe. */
@@ -225,39 +233,50 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 .hint.bad { color: var(--bad); font-weight: 600; }
 
 /* SimBrief: OFP frente a simulador. */
-.cmp { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
-.cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 4px 6px; }
-.cmp td { padding: 5px 6px; text-align: right; border-top: 1px solid var(--line); }
+.cmp { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 2px 4px; }
+.cmp td { padding: 2px 4px; text-align: right; border-top: 1px solid var(--line); }
 .cmp td:first-child, .cmp th:first-child { text-align: left; color: var(--muted); }
 .cmp tr.warn td:not(:first-child) { color: var(--warn); }
 .cmp tr.bad td:not(:first-child) { color: var(--bad); font-weight: 700; }
 .cmp tr.info td { color: var(--muted); }
-.ofp .warnings { margin-top: 10px; font-size: 14px; }
+.ofp .warnings { margin-top: 4px; font-size: 13px; }
+.warnings:empty { display: none; }
 
 /* Cargar el avión. */
-.buttons { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .inputs button.primary { background: var(--accent); border-color: var(--accent); color: #06202e; font-weight: 700; }
 .inputs button:disabled { opacity: 0.45; cursor: default; }
 .hint.good { color: var(--ok); }
 .hint.warn { color: var(--warn); font-weight: 600; }
 
-/* FMS: datos para teclear. */
-.fms-head { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 20px 0; }
-.fms-head button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; padding: 10px 14px; white-space: nowrap; cursor: pointer; }
-.fms { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; padding: 14px 20px 20px; align-items: start; }
-.fms-page { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; min-width: 0; }
-.fms-page h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.06em; color: var(--muted); }
+/* FMS: datos para teclear. Tres columnas en apaisado y dos en vertical. */
+.fms-head { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 8px 14px 0; }
+.fms-head .hint { margin: 0; }
+.fms-head button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 9px; font: inherit; font-size: 14px; padding: 7px 14px; white-space: nowrap; cursor: pointer; }
+.fms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 8px 14px 10px; align-items: start; }
+.fms-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fms-page { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 7px 12px; min-width: 0; }
+.fms-page h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: 0.06em; color: var(--muted); }
 .fms-row {
-  display: grid; grid-template-columns: 7.5em 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 46px;
-  background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; padding: 6px 4px; cursor: pointer;
+  display: grid; grid-template-columns: 7em 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 32px;
+  background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; padding: 2px; cursor: pointer;
 }
 .fms-row .k { color: var(--muted); font-size: 13px; }
-.fms-row .v { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.fms-row .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .fms-row .v small { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.fms-row .m { font-size: 13px; font-weight: 700; }
-.fms-row.wide { grid-template-columns: 1fr auto; }
+.fms-row .m { font-size: 12px; font-weight: 700; }
+.fms-row.wide { grid-template-columns: 1fr auto; padding: 5px 2px; }
 .fms-row.wide .k { grid-column: 1 / -1; }
-.fms-row.wide .v { font-size: 17px; line-height: 1.5; overflow-wrap: normal; }
+.fms-row.wide .v { font-size: 15px; line-height: 1.4; overflow-wrap: normal; }
+@media (max-width: 1000px) {
+  .fms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fms-col:nth-child(3) { grid-column: 2; }
+  .fms-col:nth-child(1) { grid-row: 1 / span 2; }
+}
+@media (max-width: 600px) {
+  .fms { grid-template-columns: minmax(0, 1fr); }
+  .fms-col:nth-child(n) { grid-column: 1; grid-row: auto; }
+}
 .fms-row.done .v { opacity: 0.55; }
 .fms-row.done .m { color: var(--ok); font-size: 18px; }
 .fms-row.changed .v, .fms-row.changed .m { color: var(--warn); }

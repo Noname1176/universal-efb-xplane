@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <header>
@@ -45,91 +45,96 @@
   <template id="perf-template">
     <div class="perf">
       <form class="inputs" autocomplete="off">
-        <fieldset class="ofp">
-          <legend>SimBrief OFP</legend>
-          <div class="row">
-            <label>SimBrief user or pilot ID<input name="sbuser" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-            <button type="button" data-action="ofp">Load OFP</button>
-          </div>
-          <p class="hint" data-out="ofp-info"></p>
-          <table class="cmp" data-out="ofp-cmp" hidden></table>
-          <ul class="warnings" data-out="ofp-warn"></ul>
-        </fieldset>
-
-        <fieldset>
-          <legend>Airport &amp; runway</legend>
-          <div class="row">
-            <label>Airport<input name="icao" maxlength="7" placeholder="ICAO" autocapitalize="characters"></label>
-            <button type="button" data-action="nearest">Nearest</button>
-          </div>
-          <p class="hint" data-out="airport"></p>
-          <label>Runway<select name="rwy"></select></label>
-          <label>Runway condition
-            <select name="wet"><option value="0">DRY</option><option value="1">WET</option></select>
-          </label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Weather</legend>
-          <div class="row">
-            <label>Wind (°T)<input name="windDir" type="number" inputmode="numeric" min="0" max="360"></label>
-            <label>Wind speed (kt)<input name="windKt" type="number" inputmode="numeric" min="0" max="99"></label>
-          </div>
-          <div class="row">
-            <label>OAT (°C)<input name="oat" type="number" inputmode="numeric" min="-60" max="60"></label>
-            <label><span>QNH (<span data-unit="p">hPa</span>)</span><input name="qnh" type="number" inputmode="numeric"></label>
-          </div>
-          <p class="hint" data-out="wx-src"></p>
-          <button type="button" data-action="sim-weather">Get sim weather</button>
-        </fieldset>
-
-        <fieldset>
-          <legend>Payload</legend>
-          <div class="row">
-            <label><span>PAX (<span data-unit="w">kg</span>)</span><input name="pax" type="number" inputmode="numeric" min="0"></label>
-            <label><span>CARGO (<span data-unit="w">kg</span>)</span><input name="cargo" type="number" inputmode="numeric" min="0"></label>
-          </div>
-          <label><span>PAYLOAD: PAX + CARGO (<span data-unit="w">kg</span>)</span><output class="sum" data-out="payload">—</output></label>
-          <div data-only="takeoff">
-            <label><span>FUEL TO LOAD (<span data-unit="w">kg</span>)</span><input name="block" type="number" inputmode="numeric" min="0"></label>
-            <div class="buttons">
-              <button type="button" data-action="ofp-weights">Use OFP weights</button>
-              <button type="button" data-action="load" class="primary">LOAD AIRCRAFT</button>
+        <div class="col">
+          <fieldset class="ofp">
+            <legend>SimBrief OFP</legend>
+            <div class="row">
+              <label>SimBrief user or pilot ID<input name="sbuser" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+              <button type="button" data-action="ofp">Load OFP</button>
             </div>
-            <p class="hint" data-out="load-info" role="status"></p>
-          </div>
-        </fieldset>
+            <p class="hint" data-out="ofp-info"></p>
+            <table class="cmp" data-out="ofp-cmp" hidden></table>
+            <ul class="warnings" data-out="ofp-warn"></ul>
+          </fieldset>
 
-        <fieldset>
-          <legend>Weights &amp; configuration</legend>
-          <div class="row">
-            <label><span>OEW (<span data-unit="w">kg</span>)</span><input name="empty" type="number" inputmode="numeric" min="0"></label>
-            <label><span>FOB (<span data-unit="w">kg</span>) · aircraft</span><input name="fuel" type="number" readonly tabindex="-1" class="sim"></label>
-          </div>
-          <div class="row" data-only="landing">
-            <label><span>TRIP FUEL (<span data-unit="w">kg</span>)</span><input name="trip" type="number" inputmode="numeric" min="0"></label>
-            <label><span>LANDING FUEL (<span data-unit="w">kg</span>)</span><output class="sum" data-out="ldg-fuel">—</output></label>
-          </div>
-          <p class="hint" data-only="landing" data-out="ldg-src"></p>
-          <div class="row">
-            <label><span>ZFW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="zfw">—</output></label>
-            <label><span><span data-out="tow-label">TOW</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="tow">—</output></label>
-          </div>
-          <button type="button" data-action="sim-weight">Get sim weights</button>
-          <p class="hint" data-out="weight-src"></p>
-          <p class="hint warn" data-out="zfw-diff" hidden></p>
-          <div class="row">
-            <label>Flaps<select name="flaps"></select></label>
-            <label data-only="takeoff">CG (% MAC)<input name="cg" type="number" inputmode="decimal" min="0" max="50" step="0.1" placeholder="25.0"></label>
-          </div>
-          <label data-only="takeoff">Thrust<select name="thrust"></select></label>
-          <label data-only="landing">Autobrake<select name="brake"></select></label>
-          <details>
-            <summary>Aircraft data</summary>
-            <p class="hint" data-out="acf"></p>
-            <p class="hint">Plane Maker data of the loaded aircraft.</p>
-          </details>
-        </fieldset>
+          <fieldset>
+            <legend>Airport &amp; runway</legend>
+            <div class="row">
+              <label>Airport<input name="icao" maxlength="7" placeholder="ICAO" autocapitalize="characters"></label>
+              <button type="button" data-action="nearest">Nearest</button>
+            </div>
+            <p class="hint" data-out="airport"></p>
+            <div class="row">
+              <label class="w2">Runway<select name="rwy"></select></label>
+              <label>Condition
+                <select name="wet"><option value="0">DRY</option><option value="1">WET</option></select>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="col">
+          <fieldset>
+            <legend>Weather</legend>
+            <div class="row">
+              <label>Wind (°T)<input name="windDir" type="number" inputmode="numeric" min="0" max="360"></label>
+              <label>Wind (kt)<input name="windKt" type="number" inputmode="numeric" min="0" max="99"></label>
+              <label>OAT (°C)<input name="oat" type="number" inputmode="numeric" min="-60" max="60"></label>
+              <label><span>QNH (<span data-unit="p">hPa</span>)</span><input name="qnh" type="number" inputmode="numeric"></label>
+            </div>
+            <div class="row act">
+              <button type="button" data-action="sim-weather">Get sim weather</button>
+              <p class="hint" data-out="wx-src"></p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Payload</legend>
+            <div class="row">
+              <label><span>PAX (<span data-unit="w">kg</span>)</span><input name="pax" type="number" inputmode="numeric" min="0"></label>
+              <label><span>CARGO (<span data-unit="w">kg</span>)</span><input name="cargo" type="number" inputmode="numeric" min="0"></label>
+              <label><span>PAYLOAD (<span data-unit="w">kg</span>)</span><output class="sum" data-out="payload">—</output></label>
+            </div>
+            <div data-only="takeoff">
+              <div class="row">
+                <label><span>FUEL TO LOAD (<span data-unit="w">kg</span>)</span><input name="block" type="number" inputmode="numeric" min="0"></label>
+                <button type="button" data-action="ofp-weights">Use OFP</button>
+                <button type="button" data-action="load" class="primary">LOAD AIRCRAFT</button>
+              </div>
+              <p class="hint" data-out="load-info" role="status"></p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Weights &amp; configuration</legend>
+            <div class="row">
+              <label><span>OEW (<span data-unit="w">kg</span>)</span><input name="empty" type="number" inputmode="numeric" min="0"></label>
+              <label><span>ZFW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="zfw">—</output></label>
+              <label><span>FOB (<span data-unit="w">kg</span>)</span><input name="fuel" type="number" readonly tabindex="-1" class="sim"></label>
+              <label><span><span data-out="tow-label">TOW</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="tow">—</output></label>
+            </div>
+            <div class="row act">
+              <button type="button" data-action="sim-weight">Get sim weights</button>
+              <p class="hint" data-out="weight-src"></p>
+            </div>
+            <p class="hint warn" data-out="zfw-diff" hidden></p>
+            <div class="row" data-only="landing">
+              <label><span>TRIP FUEL (<span data-unit="w">kg</span>)</span><input name="trip" type="number" inputmode="numeric" min="0"></label>
+              <label><span>LANDING FUEL (<span data-unit="w">kg</span>)</span><output class="sum" data-out="ldg-fuel">—</output></label>
+            </div>
+            <p class="hint" data-only="landing" data-out="ldg-src"></p>
+            <div class="row">
+              <label>Flaps<select name="flaps"></select></label>
+              <label data-only="takeoff">CG (% MAC)<input name="cg" type="number" inputmode="decimal" min="0" max="50" step="0.1" placeholder="25.0"></label>
+              <label data-only="takeoff" class="w2">Thrust<select name="thrust"></select></label>
+              <label data-only="landing">Autobrake<select name="brake"></select></label>
+            </div>
+            <details>
+              <summary>Aircraft data</summary>
+              <p class="hint" data-out="acf"></p>
+            </details>
+          </fieldset>
+        </div>
       </form>
 
       <section class="results">
@@ -154,8 +159,8 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=22"></script>
-  <script src="fms.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="perf.js?v=23"></script>
+  <script src="fms.js?v=23"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

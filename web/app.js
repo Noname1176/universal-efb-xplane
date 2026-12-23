@@ -94,6 +94,7 @@
   const tabs = document.querySelectorAll('.tabs [data-view]');
   function showView(name) {
     for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.view === name));
+    document.body.dataset.view = name;
     for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== `view-${name}`;
     try { localStorage.setItem('efb.view', name); } catch {}
     renderFms();
@@ -225,7 +226,7 @@
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'OEW and payload follow the sim. FOB is always the aircraft fuel.' : 'OEW and payload entered manually, not read from the aircraft. FOB is always the aircraft fuel.';
+      out('weight-src').textContent = follow.weight ? 'Following the aircraft weights.' : 'OEW and payload entered manually.';
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
     }
     showFollow();
@@ -369,9 +370,9 @@
         warn.replaceChildren();
         return;
       }
-      const when = Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '';
+      const when = Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(5, 16).replace('T', ' ') + 'Z' : '';
       out('ofp-info').textContent = sb.status ||
-        `${o.flight} · ${o.orig} → ${o.dest} · ${o.type} ${o.reg} · ${o.paxCount} pax · ${when}`;
+        `${o.flight} · ${o.orig} → ${o.dest} · ${o.paxCount} pax · ${when}`;
       const simType = (s?.aircraft || '').trim().toUpperCase();
       const have = s?.valid && Number.isFinite(s.weightKg);
       const gw = have ? s.weightKg : NaN;
@@ -400,8 +401,7 @@
         const ok = !Number.isFinite(d) || Math.abs(d) <= tol;
         html += tr([name, fmtW(plan), fmtW(sim), Number.isFinite(d) ? sign(d) : '—'], ok ? '' : 'warn');
       }
-      html += tr(['EST TOW', fmtW(o.tow), '', ''], 'info');
-      html += tr(['EST LW', fmtW(o.ldw), '', ''], 'info');
+      html += `<tr class="info"><td>EST TOW / LW</td><td colspan="3">${fmtW(o.tow)} / ${fmtW(o.ldw)}</td></tr>`;
       tbl.innerHTML = html;
       tbl.hidden = false;
 
@@ -698,13 +698,16 @@
     const to = of('takeoff'), ldg = of('landing');
     const fam = latest?.aircraft ? P.family(latest.aircraft) : 'generic';
     const list = EFBFms.sections({ fam, ofp: sb.ofp, to, ldg, unit: units.w, qnh: fmtP });
-    const html = list.map((s) => `<section class="fms-page"><h2>${esc(s.title)}</h2>${s.missing ? `<p class="hint">${esc(s.missing)}</p>` : ''}${
+    const page = (s) => `<section class="fms-page"><h2>${esc(s.title)}</h2>${s.missing ? `<p class="hint">${esc(s.missing)}</p>` : ''}${
       s.rows.map((r) => {
         const state = EFBFms.markState(marks[r.key], r);
         return `<button type="button" class="fms-row ${state} ${r.wide ? 'wide' : ''}" data-key="${esc(r.key)}" aria-pressed="${state === 'done'}">` +
           `<span class="k">${esc(r.label)}</span><span class="v">${esc(r.value)}<small>${esc(r.unit)}</small></span>` +
           `<span class="m">${state === 'done' ? '✓' : state === 'changed' ? 'CHANGED' : ''}</span></button>`;
-      }).join('')}</section>`).join('');
+      }).join('')}</section>`;
+    // Columnas: ruta y pesos, despegue, aproximación.
+    const col = (...ids) => `<div class="fms-col">${list.filter((s) => ids.includes(s.id)).map(page).join('')}</div>`;
+    const html = col('route', 'perf') + col('to') + col('ldg');
     if (html === fmsHtml) return;
     fmsHtml = html;
     $('fms').innerHTML = html;
