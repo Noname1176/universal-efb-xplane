@@ -133,6 +133,18 @@ test('VFS: por encima de V2 y sube con el peso', () => {
   assert.ok(l.vac >= l.vref && l.vfs > l.vac);
 });
 
+test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
+  const m = P.aircraftModel({ ...a332, vs: 160, vso: 110, mtowKg: 52290, maxThrust: 82000 }, 'E195');
+  const near = (kg, flapIndex, cgMac, want) => {
+    const r = P.computeTakeoff(m, { oatC: 11, qnhHpa: 1030, windDirTrue: 180, windKt: 3, elevFt: 1998, wet: false,
+      weightKg: kg, cgMac, flapIndex, thrustMode: '0', rwy: rwy(3497) });
+    const got = [r.v1, r.vr, r.v2, r.vfs];
+    got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= 2, `${got} / ${want}`));
+  };
+  near(43090, 0, 24.9, [135, 140, 144, 195]);
+  near(41339, 1, 25.5, [127, 132, 137, 190]);
+});
+
 test('combustible al aterrizar', () => {
   const q = { fuelKg: 4880, onGround: true, gsKt: 0, distNm: 260, tripKg: 2124, taxiKg: 181, tripNm: 260 };
   assert.equal(P.landingFuel(q).kg, 2575);
