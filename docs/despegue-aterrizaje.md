@@ -75,7 +75,7 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   página solo se aplica un OFP nuevo, para no pisar cambios hechos a mano.
 - Compara OFP y simulador: tipo de avión, OEW, payload, ZFW, combustible y
   peso en rampa. Avisa si el tipo no coincide, si el payload difiere más de
-  100 kg o si en tierra falta combustible.
+  100 kg o si falta combustible en el aeropuerto de salida.
 - El OEW bueno es el de X-Plane. El de SimBrief es el de su airframe: la
   diferencia se enseña, pero no se marca como error.
 
@@ -116,6 +116,10 @@ LW = ZFW + LANDING FUEL, que se estima así:
   recta, corregida con la relación ruta/línea recta del OFP o un 10 % más.
   Mientras no haya medida se usa la parte del TRIP FUEL que falta.
 - Avisa si con esas cifras no llega el combustible.
+- **Registro de vuelo**: el plugin guarda cada vuelo en
+  `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
+  (posición, altitud, velocidades, combustible y peso), desde el rodaje hasta un
+  minuto después de parar. Sirve para comprobar estas estimaciones.
 
 En vuelo, el clima «del simulador» es el que hay donde está el avión, no el del
 destino: para el aterrizaje conviene escribir el del ATIS.
