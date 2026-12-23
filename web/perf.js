@@ -162,9 +162,14 @@
     return null;
   }
 
-  function takeoffSpeeds(m, weightKg, flapIndex, cg) {
+  // Pérdida al MTOW con cada posición de flaps de despegue.
+  function stallWithFlaps(m, flapIndex) {
     const k = (TO_FLAP_FRACTION[m.fam] || TO_FLAP_FRACTION.default)[flapIndex] ?? 0.5;
-    const vsTo = (m.vs - k * (m.vs - m.vso)) * Math.sqrt(weightKg / (m.mtow || weightKg)) * cgFactor(cg);
+    return m.vs - k * (m.vs - m.vso);
+  }
+
+  function takeoffSpeeds(m, weightKg, flapIndex, cg) {
+    const vsTo = stallWithFlaps(m, flapIndex) * Math.sqrt(weightKg / (m.mtow || weightKg)) * cgFactor(cg);
     if (m.cat === 'piston') {
       const vr = 1.15 * vsTo;
       return { vsTo, vr, vlof: vr, v2: null };
@@ -297,10 +302,20 @@
   };
   const WET_DECEL_MAX = 2.4;
 
+  // Aterrizaje por familia. partial: cuánto le queda a la pérdida para llegar a
+  // la de flaps completos con la primera posición de aterrizaje. ga: posición
+  // de flaps de despegue que se usa en la frustrada con cada una. vac: veces la
+  // pérdida en esa posición. E-Jets: ajustado con un E195 a 39,3 t.
+  const LANDING = {
+    ejet: { partial: 0.05, ga: [1, 2], vac: 1.38 },
+    default: { partial: 0.15, ga: [1, 1], vac: 1.2 },
+  };
+
   function computeLanding(m, inp) {
     const warnings = [...m.warnings];
     const w = Math.sqrt(inp.weightKg / (m.mtow || inp.weightKg));
-    const vsLd = (inp.flapIndex === 1 ? m.vso : m.vso + 0.15 * (m.vs - m.vso)) * w;
+    const L = LANDING[m.fam] || LANDING.default;
+    const vsLd = (inp.flapIndex === 1 ? m.vso : m.vso + L.partial * (m.vs - m.vso)) * w;
     const vref = 1.3 * vsLd;
     const wind = windComponents(inp.windDirTrue, inp.windKt, inp.rwy.headingTrue);
     // Ligeros: VREF + 10 kt, como en los manuales; transporte: +1/3 del viento de cara (5 a 15 kt).
@@ -308,8 +323,9 @@
     const vapp = vref + add;
 
     // VAC: subida de aproximación (frustrada) con los flaps recogidos a la
-    // posición intermedia, 1,2 veces la pérdida ahí; nunca por debajo de VREF.
-    const vac = m.cat === 'piston' ? null : Math.max(vref, 1.2 * (m.vs + m.vso) / 2 * w);
+    // posición de go-around; nunca por debajo de VREF.
+    const gaIndex = L.ga[inp.flapIndex === 1 ? 1 : 0];
+    const vac = m.cat === 'piston' ? null : Math.max(vref, L.vac * stallWithFlaps(m, gaIndex) * w);
     const vfs = finalSegmentSpeed(m, inp.weightKg);
 
     const pa = pressureAltitudeFt(inp.elevFt, inp.qnhHpa);
@@ -340,6 +356,7 @@
       vac: vac === null ? null : Math.round(vac),
       vfs: vfs === null ? null : Math.round(vfs),
       flaps: m.labels.ldg[inp.flapIndex],
+      gaFlaps: m.fam === 'ejet' ? m.labels.to[gaIndex] : null,
       brake: m.labels.brake[inp.brakeIndex ?? 1],
       actualM: actual,
       requiredM: withMargin,

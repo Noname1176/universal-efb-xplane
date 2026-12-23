@@ -546,6 +546,7 @@
         ['TORA', meters(r.availableM)],
       ] : [
         ['FLAPS', r.flaps],
+        ...(r.gaFlaps ? [['G/A FLAPS', r.gaFlaps]] : []),
         ['AUTOBRAKE', r.brake],
         ['LD (actual)', meters(r.actualM)],
         ['LDR (+15 %)', meters(r.requiredM)],
