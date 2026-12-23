@@ -499,6 +499,11 @@
         flapIndex: Number(f.flaps.value || 1), brakeIndex: Number(f.brake.value || 1),
         thrustMode: f.thrust.value, rwy,
       };
+      // Pesos a mano que ya no son los del avión: que se vea.
+      const zfwDiff = zfw - (s?.valid ? s.weightKg - (s.fuelKg || 0) : NaN);
+      const warnZfw = !follow.weight && Math.abs(zfwDiff) > 50;
+      out('zfw-diff').hidden = !warnZfw;
+      if (warnZfw) out('zfw-diff').textContent = `ZFW entered manually: ${zfwDiff > 0 ? '+' : ''}${fmtW(zfwDiff)} ${units.w} vs the aircraft. Press Get sim weights to match it.`;
       out('zfw').textContent = zfw > 0 ? fmtW(zfw) : '—';
       out('tow').textContent = inp.weightKg > 0 ? fmtW(inp.weightKg) : '—';
       if (!(inp.weightKg > 0)) missing.push('OEW');
@@ -546,6 +551,7 @@
         ['TORA', meters(r.availableM)],
       ] : [
         ['FLAPS', r.flaps],
+        ...(r.gaFlaps ? [['G/A FLAPS', r.gaFlaps]] : []),
         ['AUTOBRAKE', r.brake],
         ['LD (actual)', meters(r.actualM)],
         ['LDR (+15 %)', meters(r.requiredM)],

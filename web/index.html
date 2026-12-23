@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <header>
@@ -117,6 +117,7 @@
           </div>
           <button type="button" data-action="sim-weight">Get sim weights</button>
           <p class="hint" data-out="weight-src"></p>
+          <p class="hint warn" data-out="zfw-diff" hidden></p>
           <div class="row">
             <label>Flaps<select name="flaps"></select></label>
             <label data-only="takeoff">CG (% MAC)<input name="cg" type="number" inputmode="decimal" min="0" max="50" step="0.1" placeholder="25.0"></label>
@@ -153,8 +154,8 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=19"></script>
-  <script src="fms.js?v=19"></script>
-  <script src="app.js?v=19"></script>
+  <script src="perf.js?v=20"></script>
+  <script src="fms.js?v=20"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

@@ -136,9 +136,12 @@ destino: para el aterrizaje conviene escribir el del ATIS.
   media entre limpio y aterrizaje al peso de despegue, y nunca menos de 1,25
   veces la limpia. El factor sale de un solo punto, el E195 a 43,1 t (195 kt).
   En turbohélices es 1,25 veces la pérdida limpia; en avionetas no sale.
-- **VAC** (subida de aproximación, en la frustrada): 1,2 veces la pérdida con
-  flaps intermedios al LW, y nunca menos que VREF. Es una estimación sin
-  contrastar con ningún avión. En aterrizaje también sale la VFS, al LW.
+- **E-Jets**: V1, VR, V2, VREF, VAPP y VAC están ajustadas con los datos de un
+  E195 (flaps 1, 2, 4, 5 y FULL) y quedan a 2 kt o menos. La frustrada es con
+  flaps 2 si se aterriza con 5, y con flaps 4 si se aterriza con FULL.
+- **VAC** (subida de aproximación, en la frustrada): 1,38 veces la pérdida con
+  los flaps de la frustrada en los E-Jets. En el resto, 1,2 veces la pérdida con
+  flaps intermedios, sin contrastar con ningún avión. Nunca menos que VREF. En aterrizaje también sale la VFS, al LW.
 - **QNH en inHg**: en TAKEOFF y LANDING va sin punto (2992); 29.92 también vale.
 - **CG (% MAC)** en despegue: se lee de X-Plane 12 (`cg_offset_z_mac`). Si se
   escribe a mano deja de seguirlo hasta vaciar la casilla o pulsar «Get sim

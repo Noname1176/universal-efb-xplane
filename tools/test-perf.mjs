@@ -133,6 +133,31 @@ test('VFS: por encima de V2 y sube con el peso', () => {
   assert.ok(l.vac >= l.vref && l.vfs > l.vac);
 });
 
+test('E195: V de aterrizaje a menos de 2 kt de los datos de referencia', () => {
+  const m = P.aircraftModel({ ...a332, vs: 160, vso: 110, mtowKg: 52290, maxThrust: 82000 }, 'E195');
+  // FULL sale de la relación con flaps 5 medida a otro peso.
+  for (const [flapIndex, ga, want] of [[0, '2', [127, 132, 155, 186]], [1, '4', [122, 127, 137, 186]]]) {
+    const r = P.computeLanding(m, { oatC: 15, qnhHpa: 1026, windDirTrue: 290, windKt: 4, elevFt: 13, wet: false,
+      weightKg: 39303, flapIndex, brakeIndex: 1, rwy: rwy(3353) });
+    const got = [r.vref, r.vapp, r.vac, r.vfs];
+    got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= 2, `${got} / ${want}`));
+    assert.equal(r.gaFlaps, ga);
+  }
+});
+
+test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
+  const m = P.aircraftModel({ ...a332, vs: 160, vso: 110, mtowKg: 52290, maxThrust: 82000 }, 'E195');
+  const near = (kg, flapIndex, cgMac, want) => {
+    const r = P.computeTakeoff(m, { oatC: 11, qnhHpa: 1030, windDirTrue: 180, windKt: 3, elevFt: 1998, wet: false,
+      weightKg: kg, cgMac, flapIndex, thrustMode: '0', rwy: rwy(3497) });
+    const got = [r.v1, r.vr, r.v2, r.vfs];
+    got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= 2, `${got} / ${want}`));
+  };
+  near(43090, 0, 24.9, [135, 140, 144, 195]);
+  near(41339, 1, 25.5, [127, 132, 137, 190]);
+  near(41339, 2, 25.5, [114, 117, 123, 190]);
+});
+
 test('combustible al aterrizar', () => {
   const q = { fuelKg: 4880, onGround: true, gsKt: 0, distNm: 260, tripKg: 2124, taxiKg: 181, tripNm: 260 };
   assert.equal(P.landingFuel(q).kg, 2575);

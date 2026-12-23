@@ -84,6 +84,7 @@
       int('OAT', ldg.oatC, '°C', 1),
       wind(ldg),
       text('FLAPS', ldg.r.flaps),
+      text('G/A FLAPS', ldg.r.gaFlaps),
       weight('LW', ldg.weightKg),
       int('VREF', ldg.r.vref, 'kt'),
       int('VAPP', ldg.r.vapp, 'kt'),
