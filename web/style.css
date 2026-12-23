@@ -239,6 +239,7 @@ footer { padding: 12px 20px; color: var(--muted); font-size: 12px; border-top: 1
 .inputs button.primary { background: var(--accent); border-color: var(--accent); color: #06202e; font-weight: 700; }
 .inputs button:disabled { opacity: 0.45; cursor: default; }
 .hint.good { color: var(--ok); }
+.hint.warn { color: var(--warn); font-weight: 600; }
 
 /* FMS: datos para teclear. */
 .fms-head { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 20px 0; }
