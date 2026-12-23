@@ -302,20 +302,20 @@
   };
   const WET_DECEL_MAX = 2.4;
 
-  // Aterrizaje por familia. partial: cuánto le queda a la pérdida para llegar a
-  // la de flaps completos con la primera posición de aterrizaje. ga: posición
+  // Aterrizaje por familia. flaps: pérdida con cada posición de aterrizaje, 0 =
+  // la VSO de Plane Maker, 1 = limpia (en el E195 la de FULL es algo menor). ga: posición
   // de flaps de despegue que se usa en la frustrada con cada una. vac: veces la
   // pérdida en esa posición. E-Jets: ajustado con un E195 a 39,3 t.
   const LANDING = {
-    ejet: { partial: 0.05, ga: [1, 2], vac: 1.38 },
-    default: { partial: 0.15, ga: [1, 1], vac: 1.2 },
+    ejet: { flaps: [0.05, -0.09], ga: [1, 2], vac: 1.38 },
+    default: { flaps: [0.15, 0], ga: [1, 1], vac: 1.2 },
   };
 
   function computeLanding(m, inp) {
     const warnings = [...m.warnings];
     const w = Math.sqrt(inp.weightKg / (m.mtow || inp.weightKg));
     const L = LANDING[m.fam] || LANDING.default;
-    const vsLd = (inp.flapIndex === 1 ? m.vso : m.vso + L.partial * (m.vs - m.vso)) * w;
+    const vsLd = (m.vso + L.flaps[inp.flapIndex === 1 ? 1 : 0] * (m.vs - m.vso)) * w;
     const vref = 1.3 * vsLd;
     const wind = windComponents(inp.windDirTrue, inp.windKt, inp.rwy.headingTrue);
     // Ligeros: VREF + 10 kt, como en los manuales; transporte: +1/3 del viento de cara (5 a 15 kt).
