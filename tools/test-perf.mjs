@@ -143,6 +143,7 @@ test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
   };
   near(43090, 0, 24.9, [135, 140, 144, 195]);
   near(41339, 1, 25.5, [127, 132, 137, 190]);
+  near(41339, 2, 25.5, [114, 117, 123, 190]);
 });
 
 test('combustible al aterrizar', () => {

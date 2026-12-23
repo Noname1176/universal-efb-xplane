@@ -135,9 +135,9 @@
   // --- Despegue --------------------------------------------------------------
 
   // Cuánto baja la pérdida con flaps de despegue: 0 = limpia, 1 = aterrizaje.
-  // E-Jets: ajustado con un E195 en flaps 1 (43,1 t, V2 144) y flaps 2
-  // (41,3 t, V2 137). Flaps 4 es una extrapolación.
-  const TO_FLAP_FRACTION = { ejet: [0.56, 0.63, 0.76], default: [0.3, 0.5, 0.7] };
+  // E-Jets: ajustado con un E195 en flaps 1 (43,1 t, V2 144), flaps 2
+  // (41,3 t, V2 137) y flaps 4 (41,3 t, V2 123).
+  const TO_FLAP_FRACTION = { ejet: [0.56, 0.63, 0.89], default: [0.3, 0.5, 0.7] };
   // Lo máximo que baja V1 respecto a VR con pista de sobra (kt).
   const V1_CUT = { ejet: 5, default: 8 };
 
