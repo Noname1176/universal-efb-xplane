@@ -135,8 +135,7 @@ test('VFS: por encima de V2 y sube con el peso', () => {
 
 test('E195: V de aterrizaje a menos de 2 kt de los datos de referencia', () => {
   const m = P.aircraftModel({ ...a332, vs: 160, vso: 110, mtowKg: 52290, maxThrust: 82000 }, 'E195');
-  // FULL sale de la relación con flaps 5 medida a otro peso.
-  for (const [flapIndex, ga, want] of [[0, '2', [127, 132, 155, 186]], [1, '4', [122, 127, 137, 186]]]) {
+  for (const [flapIndex, ga, want] of [[0, '2', [127, 132, 155, 186]], [1, '4', [119, 124, 137, 186]]]) {
     const r = P.computeLanding(m, { oatC: 15, qnhHpa: 1026, windDirTrue: 290, windKt: 4, elevFt: 13, wet: false,
       weightKg: 39303, flapIndex, brakeIndex: 1, rwy: rwy(3353) });
     const got = [r.vref, r.vapp, r.vac, r.vfs];
