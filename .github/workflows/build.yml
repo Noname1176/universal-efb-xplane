@@ -11,13 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            name: windows
-          - os: macos-latest
-            name: macos
-          - os: ubuntu-22.04
-            name: linux
+        # macOS only when started by hand: its runners often never become
+        # free and the whole run then ends as failed.
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '[{"os":"windows-latest","name":"windows"},{"os":"ubuntu-22.04","name":"linux"},{"os":"macos-latest","name":"macos"}]'
+          || '[{"os":"windows-latest","name":"windows"},{"os":"ubuntu-22.04","name":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

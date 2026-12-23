@@ -82,7 +82,7 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
 ## Cargar el avión (LOAD AIRCRAFT)
 
 En TAKEOFF se escriben PAX, CARGO y FUEL TO LOAD, o se copian del OFP con «Use
-OFP weights», y «LOAD AIRCRAFT» los manda a X-Plane. Solo con el avión parado
+OFP», y «LOAD AIRCRAFT» los manda a X-Plane. Solo con el avión parado
 en tierra. No carga nada si se pasa del MTOW, de la carga máxima o de la
 capacidad de los depósitos.
 
@@ -170,9 +170,11 @@ estar en Despegue y el copiloto en En vivo.
 
 ## Tablet en vertical
 
-Por debajo de 1000 px de ancho (tablet en vertical) primero van los datos, en
-dos columnas, y debajo los resultados, para que todo quepa sin desplazarse. En un
-móvil va todo en una columna.
+Las cuatro pestañas caben sin desplazarse en una tablet de 10" con la barra de
+Chrome a la vista (comprobado a 753 × 964 y 1129 × 588 px). En apaisado hay tres
+columnas: OFP y pista, carga y pesos, y resultados. Por debajo de 1000 px de
+ancho (tablet en vertical) los datos van en dos columnas y los resultados debajo.
+En un móvil va todo en una columna, con desplazamiento.
 
 ## Probar sin X-Plane
 
