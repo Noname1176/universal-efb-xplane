@@ -218,13 +218,23 @@ todas: la segunda no lo vuelve a aplicar encima de lo que se haya cambiado.
 La pestaña que tiene abierta cada tablet no se comparte: el comandante puede
 estar en TAKEOFF y el copiloto en LIVE.
 
-## Tablet en vertical
+## Tamaño en la tablet
 
-Las cinco pestañas caben sin desplazarse en una tablet de 10" con la barra de
-Chrome a la vista (comprobado a 753 × 964 y 1129 × 588 px). En apaisado hay tres
-columnas: pista y clima, pesos y configuración, y resultados. Por debajo de 1000 px de
-ancho (tablet en vertical) los datos van en dos columnas y los resultados debajo.
-En un móvil va todo en una columna, con desplazamiento.
+Las cinco pestañas llenan la pantalla sin desplazarse. La página busca sola la
+letra más grande que cabe en cada pestaña y la vuelve a ajustar al girar la
+tablet, al pasar a pantalla completa o al salir un aviso, pero nunca mientras se
+escribe. Comprobado a 753 × 964 y 1129 × 588 px (tablet de 10" con la barra de
+Chrome a la vista) y a 753 × 1110 y 1129 × 740 px (pantalla completa).
+
+En apaisado hay tres columnas: pista y clima, pesos y configuración, y
+resultados. Por debajo de 1000 px de ancho (tablet en vertical) los datos van en
+dos columnas y los resultados debajo. En un móvil va todo en una columna, con
+desplazamiento.
+
+Con dos dedos se amplía la pestaña hasta cuatro veces, también a pantalla
+completa, y con uno se mueve. La cabecera no se amplía, así que las pestañas
+siguen a mano. Se vuelve al tamaño normal con el botón amarillo de abajo a la
+derecha, juntando los dedos o cambiando de pestaña.
 
 ## Probar sin X-Plane
 
@@ -233,6 +243,7 @@ node tools/mock-server.mjs           # A330 parado en LEMD
 node tools/mock-server.mjs --vuelo   # C172 volando, como en la fase 0
 node tools/test-perf.mjs             # pruebas del cálculo
 node tools/test-two-tablets.mjs      # dos tablets a la vez (necesita Playwright)
+node tools/test-layout.mjs           # todo cabe en la tablet y se amplía (necesita Playwright)
 ```
 
 El servidor de pruebas conoce LEMD, LEBL y LEPA, y también reparte los datos
