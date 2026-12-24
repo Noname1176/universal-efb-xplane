@@ -161,6 +161,13 @@
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true, cg: saved.followCg ?? true };
+    // Cuándo tocó un piloto unos datos por última vez, en cualquier tablet; 0 si
+    // solo los ha rellenado la página. Entre dos tablets se quedan los más
+    // recientes, así que una sin tocar no borra los de la otra. Hasta la b32 no
+    // se guardaba la hora: 1 si hay algo que solo puede haber puesto el piloto.
+    const editTime = (d) => d.editedAt ?? Number(!!(d.trip || d.block ||
+      [d.followWeight, d.followWx, d.followCg].includes(false)));
+    let editedAt = editTime(saved);
 
     const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg', 'flaps', 'thrust', 'brake'];
 
@@ -180,6 +187,7 @@
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
       v.followCg = follow.cg;
+      v.editedAt = editedAt;
       return v;
     }
 
@@ -187,6 +195,8 @@
     // al plugin para que la otra tablet se ponga igual.
     let publishTimer = null;
     function save(publish = false) {
+      // Siempre después de lo último visto, aunque el reloj de la tablet atrase.
+      if (publish) editedAt = Math.max(Date.now(), editedAt + 1);
       store.set(saveKey, collect());
       if (publish) {
         clearTimeout(publishTimer);
@@ -203,6 +213,9 @@
     function applyRemote(data) {
       gotRemote = true;
       if (!data || typeof data !== 'object') return;
+      // Lo de esta tablet es más reciente: se manda en vez de perderlo.
+      if (editTime(data) < editedAt) { publishNow(); return; }
+      editedAt = editTime(data);
       const icaoChanged = (data.icao || '') !== (airport?.icao || f.icao.value);
       for (const k of FIELDS) {
         if (data[k] === undefined || !f[k]) continue;
@@ -214,7 +227,10 @@
       if (typeof data.followCg === 'boolean') follow.cg = data.followCg;
       showFollow();
       store.set(saveKey, { ...collect(), ...data });
-      if (icaoChanged && data.icao) loadAirport(data.icao, false);
+      if (icaoChanged && data.icao) {
+        f.rwy.replaceChildren();  // sin lista, collect conserva la pista recibida
+        loadAirport(data.icao, false);
+      }
       compute();
     }
 
@@ -659,10 +675,11 @@
       },
       onRemote(msg) { if (msg.from !== clientId) applyRemote(msg.data); },
       // Al conectar: si el plugin no tenía datos de esta pantalla (recién
-      // arrancado), le damos los nuestros para que los reparta.
+      // arrancado), le damos los nuestros para que los reparta, si los ha
+      // tocado un piloto.
       onConnected() {
         gotRemote = false;
-        setTimeout(() => { if (!gotRemote) publishNow(); }, 1000);
+        setTimeout(() => { if (!gotRemote && editedAt) publishNow(); }, 1000);
       },
       onState(s) {
         if (!s.valid) return;

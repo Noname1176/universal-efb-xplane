@@ -162,8 +162,12 @@ temperatura, QNH, pesos, flaps, empuje, frenada) se comparte entre todas las
 tablets conectadas: al cambiar algo en una, la otra se pone igual en menos de
 un segundo. Cada tablet manda sus cambios al plugin por el WebSocket; el plugin
 guarda el último de cada pantalla y lo reenvía a todas, también a las que se
-conectan después. Si se reinicia X-Plane, la primera tablet que se reconecta
-vuelve a dar sus datos al plugin.
+conectan después.
+
+Cada cambio del piloto lleva su hora. Al conectarse una tablet, reiniciarse
+X-Plane o volver el wifi, se quedan en todas los datos que un piloto haya tocado
+más tarde. Una tablet en la que no se ha escrito nada no manda los suyos, para
+no borrar los de la otra.
 
 La pestaña que tiene abierta cada tablet no se comparte: el comandante puede
 estar en Despegue y el copiloto en En vivo.
