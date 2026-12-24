@@ -110,16 +110,25 @@ LW = ZFW + LANDING FUEL, que se estima así:
 
 - **En tierra**: FOB − rodaje − TRIP FUEL. TRIP FUEL sale del OFP o se escribe.
   A menos de 5 NM del aeropuerto elegido se usa el FOB, porque ya ha llegado.
-- **En vuelo**: FOB − consumo medido × tiempo hasta el aeropuerto. El consumo
-  se mide por lo que baja el combustible en vuelo nivelado (mínimo 1 minuto,
-  media de 5), así que vale para cualquier avión. La distancia es en línea
-  recta, corregida con la relación ruta/línea recta del OFP o un 10 % más.
-  Mientras no haya medida se usa la parte del TRIP FUEL que falta.
+- **Subiendo**: FOB − lo que falta por gastar del TRIP FUEL desde el despegue.
+- **Desde el crucero**: FOB − consumo medido × distancia que queda. El consumo se
+  mide en kg por NM, por lo que baja el combustible en crucero nivelado (mínimo
+  5 NM, media de 40), así que vale para cualquier avión. No se mide por hora
+  porque con el tiempo acelerado de X-Plane saldría multiplicado.
+- **Distancia que queda**: la ruta del OFP menos lo volado desde el despegue, que
+  cuenta el plugin, y nunca menos que la línea recta. Sin OFP de ese destino,
+  línea recta más un 10 %.
+- **Descenso y llegada**: el descenso hasta 10000 ft (3,5 NM por cada 1000 ft)
+  cuenta al 25 % del consumo de crucero, y los últimos 5 minutos al 140 %. Son
+  proporciones de un solo vuelo, el E195 LEMD-LEBL del 23/12/2026; hay que
+  confirmarlas con más vuelos y con otros aviones.
+- Con ese vuelo, que tocó con 2820 kg, la previsión desde el crucero hasta la
+  pista va de 150 kg menos a 16 kg más.
 - Avisa si con esas cifras no llega el combustible.
 - **Registro de vuelo**: el plugin guarda cada vuelo en
   `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
   (posición, altitud, velocidades, combustible y peso), desde el rodaje hasta un
-  minuto después de parar. Sirve para comprobar estas estimaciones.
+  minuto después de parar. Parado con los motores en marcha también cuenta. Sirve para comprobar estas estimaciones.
 
 En vuelo, el clima «del simulador» es el que hay donde está el avión, no el del
 destino: para el aterrizaje conviene escribir el del ATIS.

@@ -366,16 +366,16 @@
       }
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
       const r = P.landingFuel({
-        fuelKg: s.fuelKg, onGround: s.onGround, gsKt: s.gsKt,
+        fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
-        burnKgH: burn.kgPerHour(), tripKg: fromUi('trip'), taxiKg: o?.taxi,
-        tripNm: o?.gcNm, routeFactor: o?.gcNm > 0 ? Math.max(1, o.routeNm / o.gcNm) : undefined,
+        cruise: burn.cruise(), tripKg: fromUi('trip'), taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
+        flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
       });
       out('ldg-fuel').textContent = fmtW(r.kg);
       out('ldg-src').textContent = r.short ? 'NOT ENOUGH FUEL to reach this airport with these figures.' : {
         arrived: 'At this airport: using the fuel on board.',
         plan: 'Estimated from the trip fuel.',
-        measured: `Estimated from the measured burn, ${fmtW(burn.kgPerHour())} ${units.w}/h.`,
+        measured: `Estimated from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM.`,
         none: 'No estimate yet: enter TRIP FUEL or load the OFP. LW uses the fuel on board.',
       }[r.source];
       out('ldg-src').classList.toggle('bad', r.short);

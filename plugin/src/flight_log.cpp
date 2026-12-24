@@ -20,6 +20,7 @@ std::ofstream g_file;
 std::deque<std::string> g_taxi;  // rows kept until the aircraft takes off
 double g_last_row = -1e9;
 double g_last_moving = 0.0;
+double g_last_fuel = 0.0;
 
 std::string row(const SimSnapshot &s) {
     std::string out;
@@ -70,6 +71,8 @@ void flight_log_update(const SimSnapshot &s) {
     if (s.sim_time_s - g_last_row < kRowInterval) return;
     g_last_row = s.sim_time_s;
 
+    const bool burning = s.fuel_kg < g_last_fuel;  // engines or APU running
+    g_last_fuel = s.fuel_kg;
     const bool stopped = s.sim_time_s - g_last_moving > kStoppedToClose;
     if (g_file.is_open()) {
         g_file << row(s) << std::flush;
@@ -77,7 +80,7 @@ void flight_log_update(const SimSnapshot &s) {
     } else if (!s.on_ground) {
         open_file(s);
         g_file << row(s) << std::flush;
-    } else if (!stopped) {
+    } else if (!stopped || burning) {
         g_taxi.push_back(row(s));
         if (g_taxi.size() > kMaxTaxiRows) g_taxi.pop_front();
     }
