@@ -197,10 +197,10 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 .speeds .hint { grid-column: 1 / -1; }
 .speed {
   min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
-  padding: calc(4 * var(--u)) 9px; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: baseline;
+  padding: calc(4 * var(--u)) 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
 }
 .speed span { color: var(--muted); font-size: calc(13.5 * var(--u)); font-weight: 600; letter-spacing: 0.06em; }
-.speed b { grid-area: 2 / 1 / 3 / 3; font-size: calc(38 * var(--u)); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
+.speed b { grid-area: 2 / 1 / 3 / 3; min-width: 0; letter-spacing: -0.02em; font-size: calc(37 * var(--u)); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
 .speed small { color: var(--muted); font-size: calc(14 * var(--u)); }
 
 .facts { display: grid; grid-template-columns: auto 1fr; gap: calc(4 * var(--u)) 12px; margin: calc(9 * var(--u)) 0; font-size: calc(15.5 * var(--u)); }

@@ -58,7 +58,7 @@ async function layout(sim, name) {
       await go(page, tab);
       const r = await page.evaluate(() => {
         const d = document.documentElement, view = document.querySelector('.view:not([hidden])');
-        const cut = [...view.querySelectorAll('input, select, output, button, label, .tile p, .speed, .state, .fms-row, .facts')]
+        const cut = [...view.querySelectorAll('input, select, output, button, label, .tile p, .speed, .speed b, .state, .fms-row, .facts')]
           .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.name || e.dataset.out || e.textContent.slice(0, 20));
         return { k: Number(view.style.getPropertyValue('--k')), over: d.scrollHeight - innerHeight, wide: d.scrollWidth - innerWidth, cut };
       });

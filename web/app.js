@@ -112,7 +112,7 @@
   let fitted = null;  // { view, height, cut, w, h } de la última vez
   const openView = () => document.querySelector('.view:not([hidden])');
   const contentHeight = (view) => Math.max(0, ...[...view.children].map((el) => el.getBoundingClientRect().bottom + scrollY));
-  const isCut = (view) => [...view.querySelectorAll('label, button, output, fieldset, .tile, .tile p, .speed, .facts, .state, .fms-row, .results')]
+  const isCut = (view) => [...view.querySelectorAll('label, button, output, fieldset, .tile, .tile p, .speed, .speed b, .facts, .state, .fms-row, .results')]
     .some((el) => el.scrollWidth > el.clientWidth + 1) ||
     [...view.querySelectorAll('.cmp')].some((t) => t.offsetWidth > t.parentElement.clientWidth - 20);
   function fitView() {
