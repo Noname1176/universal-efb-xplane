@@ -118,16 +118,24 @@ LW = ZFW + LANDING FUEL, que se estima así:
 - **Distancia que queda**: la ruta del OFP menos lo volado desde el despegue, que
   cuenta el plugin, y nunca menos que la línea recta. Sin OFP de ese destino,
   línea recta más un 10 %.
-- **Descenso y llegada**: el descenso hasta 10000 ft (3,5 NM por cada 1000 ft)
-  cuenta al 25 % del consumo de crucero, y los últimos 5 minutos al 140 %. Son
-  proporciones de un solo vuelo, el E195 LEMD-LEBL del 23/12/2026; hay que
-  confirmarlas con más vuelos y con otros aviones.
-- Con ese vuelo, que tocó con 2820 kg, la previsión desde el crucero hasta la
-  pista va de 150 kg menos a 16 kg más.
+- **Descenso y llegada**: desde el crucero se supone una llegada normal: el
+  descenso (3,5 NM por cada 1000 ft) al 25 % del consumo de crucero, y las
+  últimas 20 NM a 150 kt con el consumo por hora del crucero. Ya bajando, la
+  parte anterior a esas 20 NM se cuenta con lo que se ha gastado de verdad en
+  las últimas 10 NM. Si se va alto cerca del aeropuerto, se cuentan al menos
+  3 NM por cada 1000 ft.
+- **Comprobado con dos vuelos** LEMD-LEBL del E195 repetidos fila a fila,
+  suponiendo la misma ruta de 321 NM:
+  - 23/12/2026, descenso alto y rápido, tocó con 2820 kg: la previsión desde el
+    crucero hasta la pista va de 175 a 35 kg menos.
+  - 24/12/2026, descenso 50 NM antes de lo necesario y las últimas 55 NM a
+    150 kt, tocó con 1910 kg: 650 kg de más en crucero, 300-460 en el descenso
+    y unos 100 en las últimas 25 NM. En crucero no hay forma de saber que la
+    llegada va a ser así.
 - Avisa si con esas cifras no llega el combustible.
 - **Registro de vuelo**: el plugin guarda cada vuelo en
   `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
-  (posición, altitud, velocidades, combustible y peso), desde el rodaje hasta un
+  (posición, altitud, velocidades, combustible, peso, flaps y tren), desde el rodaje hasta un
   minuto después de parar. Parado con los motores en marcha también cuenta. Sirve para comprobar estas estimaciones.
 
 En vuelo, el clima «del simulador» es el que hay donde está el avión, no el del

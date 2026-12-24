@@ -367,6 +367,7 @@
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
       const r = P.landingFuel({
         fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
+        destElevFt: airport?.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
         cruise: burn.cruise(), tripKg: fromUi('trip'), taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
         flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
