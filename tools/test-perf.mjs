@@ -13,6 +13,7 @@ const env = { elevFt: 0, qnhHpa: 1013.25, oatC: 15, windDirTrue: 0, windKt: 0, w
 const rwy = (len) => ({ headingTrue: 0, toraM: len, ldaM: len, surface: 1 });
 
 const F = createRequire(import.meta.url)('../web/fms.js');
+const V = createRequire(import.meta.url)('../web/flights.js');
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
@@ -226,6 +227,59 @@ test('medidor de consumo: kg por NM en crucero, también con el tiempo acelerado
   assert.ok(Math.abs(b.cruise().nowKgNm - 9) < 0.1, String(b.cruise().nowKgNm));
   fuel += 1000; run(10, 0);             // repostaje
   assert.equal(b.cruise(), null);
+});
+
+// Un vuelo grabado hacia el norte: subida de 40 NM, crucero de 100 y llegada de
+// 100, con una fila cada 5 s. `accel` acelera el tiempo desde la NM `from`.
+function flightCsv({ accel = 1, from = 0, cut = 0, crlf = false } = {}) {
+  const rows = ['time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground,flaps,gear'];
+  const row = (t, nm, elev, gs, fuel, ground) => rows.push([t, 40 + nm / 60.04, 0, elev, gs, gs, 0, fuel, 40000, ground, '', ''].join());
+  let t = 0, nm = 0, fuel = 5000;
+  for (; t < 50; t += 5) row(t, 0, 0, 0, fuel, 1);
+  while (nm < 240) {
+    const gs = nm < 200 ? 400 : 150, step = gs * 5 / 3600 * (nm >= from ? accel : 1);
+    const elev = nm < 40 ? nm * 750 : nm < 140 ? 30000 : (240 - nm) * 300;
+    row(t, nm, Math.round(elev), gs, fuel.toFixed(1), 0);
+    fuel -= step * (nm < 40 ? 20 : nm < 140 ? 5 : nm < 200 ? 2 : 12);
+    nm += step; t += 5;
+  }
+  for (let i = 0; i < 10; i++, t += 5) row(t, 240, 0, 0, fuel.toFixed(1), 1);
+  return rows.slice(0, cut ? -cut : undefined).join(crlf ? '\r\n' : '\n') + '\n';
+}
+
+test('vuelos grabados: subida, crucero y llegada', () => {
+  const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} / ${b}`);
+  const f = V.summary(flightCsv({ crlf: true }));
+  near(f.cruiseKgNm, 5, 0.2);
+  near(f.arrival.nm, 95, 2);             // desde 1500 ft por debajo del crucero
+  near(f.arrival.kg, 40 * 12 + 55 * 2, 15);
+  near(f.toGo[4], 20 * 12, 15);          // a 20 NM
+  assert.equal(f.fastArrival, false);
+  assert.equal(V.summary(flightCsv({ cut: 20 })), null);    // sin aterrizar
+  assert.equal(V.summary('time_s,lat\n'), null);
+  // El crucero acelerado vale; la llegada acelerada no.
+  assert.equal(V.summary(flightCsv({ accel: 8, from: 60 })).fastArrival, true);
+  assert.equal(V.learn([V.summary(flightCsv({ accel: 8, from: 60 })), null]), null);
+  const l = V.learn([f, null, V.summary(flightCsv())]);
+  assert.equal(l.count, 2);
+  near(P.tripFromFlights(l, 240), 40 * 20 + 100 * 5 + 60 * 2 + 40 * 12, 40);
+  near(P.tripFromFlights(l, 340) - P.tripFromFlights(l, 240), 500, 25);
+});
+
+test('combustible al aterrizar con vuelos grabados', () => {
+  const learned = V.learn([V.summary(flightCsv())]);
+  const trip = P.tripFromFlights(learned, 240);
+  const q = { fuelKg: 5000, onGround: true, elevFt: 0, distNm: 235, routeNm: 240, gcNm: 235, tripKg: 1200, taxiKg: 0, learned, cruise: null };
+  assert.deepEqual([P.landingFuel(q).source, Math.round(P.landingFuel(q).kg)], ['flown', Math.round(5000 - trip)]);
+  // El TRIP FUEL escrito a mano manda; el de SimBrief no.
+  assert.equal(P.landingFuel({ ...q, tripByPilot: true }).kg, 3800);
+  assert.equal(P.landingFuel({ ...q, tripKg: NaN, tripByPilot: true }).source, 'flown');
+  // En crucero y bajando, el mismo vuelo se predice a sí mismo.
+  const end = 5000 - (40 * 20 + 100 * 5 + 60 * 2 + 40 * 12);
+  const air = { ...q, onGround: false, takeoffFuelKg: 5000, cruise: { kgNm: 5, gsKt: 400, elevFt: 30000, nowKgNm: 5 } };
+  const at = (o) => P.landingFuel({ ...air, ...o }).kg;
+  assert.ok(Math.abs(at({ fuelKg: 5000 - 800 - 250, elevFt: 30000, distNm: 150, flownNm: 90 }) - end) < 60);
+  assert.ok(Math.abs(at({ fuelKg: end + 480 + 40, elevFt: 18000, distNm: 60, flownNm: 180, cruise: { ...air.cruise, nowKgNm: 2 } }) - end) < 120);
 });
 
 test('FMS: páginas por familia, pesos y marcas', () => {

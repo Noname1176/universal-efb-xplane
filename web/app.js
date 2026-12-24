@@ -49,11 +49,11 @@
     for (const el of document.querySelectorAll('[data-unit="p"]')) el.textContent = units.p === 'inhg' ? 'inHg' : 'hPa';
   }
   function changeUnits(change) {
-    const snaps = panels.map((p) => p.snapshot());
+    const snaps = inputPages().map((p) => p.snapshot());
     Object.assign(units, change);
     try { localStorage.setItem('efb.units', JSON.stringify(units)); } catch {}
     showUnits();
-    panels.forEach((p, i) => p.restore(snaps[i]));
+    inputPages().forEach((p, i) => p.restore(snaps[i]));
     if (latest) render(latest);
     renderFms();
   }
@@ -84,7 +84,8 @@
     $('weight').textContent = fmtW(s.weightKg);
     $('pos').textContent = `${coord(s.lat, 'N', 'S')}  ${coord(s.lon, 'E', 'W')}`;
     $('ground').textContent = s.onGround ? 'ON GROUND' : 'AIRBORNE';
-    for (const p of panels) {
+    flights.onState(s);
+    for (const p of inputPages()) {
       try { p.onState(s); } catch (err) { console.error(err); }
     }
   }
@@ -112,6 +113,53 @@
   const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
   const meters = (v) => (Number.isFinite(v) ? `${fmt(Math.round(v / 10) * 10)} m` : '—');
 
+  // Lo que escribe el piloto en una pantalla. Se guarda en la tablet y, si lo ha
+  // cambiado él, se manda al plugin para que la otra tablet se ponga igual.
+  // Entre dos tablets se quedan los datos tocados más tarde, así que una sin
+  // tocar no borra los de la otra.
+  //   collect() da los datos de la pantalla; apply(data) pone los de la otra.
+  const saveKey = (kind) => `efb.perf.${kind}`;
+  // Hasta la b32 no se guardaba la hora: 1 si hay algo que solo puede haber
+  // puesto el piloto, 0 si solo lo ha rellenado la página.
+  const editTime = (d) => d.editedAt ?? Number(!!(d.trip || d.block ||
+    [d.followWeight, d.followWx, d.followCg].includes(false)));
+  function sharedInputs(kind, { collect, apply }) {
+    let editedAt = editTime(store.get(saveKey(kind)));
+    let timer = null, gotRemote = false;
+    const all = () => ({ ...collect(), editedAt });
+    function publish() {
+      clearTimeout(timer);
+      wsSend({ type: 'inputs', kind, from: clientId, data: all() });
+    }
+    return {
+      save(byPilot = false) {
+        // Siempre después de lo último visto, aunque el reloj de la tablet atrase.
+        if (byPilot) editedAt = Math.max(Date.now(), editedAt + 1);
+        store.set(saveKey(kind), all());
+        if (byPilot) {
+          clearTimeout(timer);
+          timer = setTimeout(publish, 250);
+        }
+      },
+      onRemote({ from, data }) {
+        if (from === clientId) return;
+        gotRemote = true;
+        if (!data || typeof data !== 'object') return;
+        // Lo de esta tablet es más reciente: se manda en vez de perderlo.
+        if (editTime(data) < editedAt) { publish(); return; }
+        editedAt = editTime(data);
+        apply(data);
+      },
+      // Al conectar: si el plugin no tenía datos de esta pantalla (recién
+      // arrancado), le damos los nuestros para que los reparta, si los ha
+      // tocado un piloto.
+      onConnected() {
+        gotRemote = false;
+        setTimeout(() => { if (!gotRemote && editedAt) publish(); }, 1000);
+      },
+    };
+  }
+
   function PerfPanel(kind) {
     const isTo = kind === 'takeoff';
     const root = $(`view-${kind}`);
@@ -121,27 +169,21 @@
     const out = (name) => root.querySelector(`[data-out="${name}"]`);
     for (const el of root.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== kind;
 
-    const saveKey = `efb.perf.${kind}`;
     let airport = null;
     let filled = false;
     let lastIcaoAcf = null;
     let retryTimer = null;
 
-    // Campos con unidades: se guardan en kg / hPa y se enseñan en las elegidas.
-    const WEIGHTS = ['empty', 'pax', 'cargo', 'fuel', 'trip', 'block'];
+    // El QNH se guarda en hPa y se enseña en la unidad elegida.
     function toUi(k, v) {
       const n = num(v);
-      if (WEIGHTS.includes(k)) return Number.isFinite(n) ? String(Math.round(wOut(n))) : '';
       if (k === 'qnh') return Number.isFinite(n) ? (units.p === 'inhg' ? String(Math.round(pOut(n) * 100)) : String(Math.round(n))) : '';
       return v === undefined || v === null ? '' : String(v);
     }
-    function fromUi(k) {
-      const n = num(f[k].value);
-      if (!Number.isFinite(n)) return NaN;
-      if (WEIGHTS.includes(k)) return wIn(n);
+    function readQnh() {
+      const n = num(f.qnh.value);
       // En inHg se escribe sin punto (2992), pero 29.92 también vale.
-      if (k === 'qnh') return pIn(units.p === 'inhg' && n >= 100 ? n / 100 : n);
-      return n;
+      return Number.isFinite(n) ? pIn(units.p === 'inhg' && n >= 100 ? n / 100 : n) : NaN;
     }
     function setQnhLimits() {
       const inHg = units.p === 'inhg';
@@ -152,89 +194,51 @@
     setQnhLimits();
 
     // Restaurar lo que el usuario escribió la última vez.
-    const saved = store.get(saveKey);
-    // Versiones anteriores guardaban solo «payload»: pasa entero a PAX.
-    if (saved.pax === undefined && saved.payload !== undefined) { saved.pax = saved.payload; saved.cargo = '0'; }
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg']) {
+    const saved = store.get(saveKey(kind));
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'cg']) {
       if (saved[k] !== undefined && f[k]) f[k].value = toUi(k, saved[k]);
     }
-    // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
-    // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
-    const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true, cg: saved.followCg ?? true };
-    // Cuándo tocó un piloto unos datos por última vez, en cualquier tablet; 0 si
-    // solo los ha rellenado la página. Entre dos tablets se quedan los más
-    // recientes, así que una sin tocar no borra los de la otra. Hasta la b32 no
-    // se guardaba la hora: 1 si hay algo que solo puede haber puesto el piloto.
-    const editTime = (d) => d.editedAt ?? Number(!!(d.trip || d.block ||
-      [d.followWeight, d.followWx, d.followCg].includes(false)));
-    let editedAt = editTime(saved);
+    // El clima y el CG siguen al simulador hasta que el piloto los cambia a mano.
+    const follow = { wx: saved.followWx ?? true, cg: saved.followCg ?? true };
 
-    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg', 'flaps', 'thrust', 'brake'];
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'cg', 'flaps', 'thrust', 'brake'];
 
     function collect() {
       const v = {};
-      const prev = store.get(saveKey);
+      const prev = store.get(saveKey(kind));
       for (const k of FIELDS) {
         if (!f[k]) continue;
         // Un desplegable aún sin opciones (avión o aeropuerto sin cargar)
         // conserva lo guardado en vez de perderlo.
         const empty = f[k].tagName === 'SELECT' && !f[k].options.length;
         if (empty) v[k] = prev[k] ?? '';
-        else if (WEIGHTS.includes(k)) v[k] = Number.isFinite(fromUi(k)) ? String(Math.round(fromUi(k))) : '';
-        else if (k === 'qnh') v[k] = Number.isFinite(fromUi(k)) ? String(Math.round(fromUi(k) * 10) / 10) : '';
+        else if (k === 'qnh') v[k] = Number.isFinite(readQnh()) ? String(Math.round(readQnh() * 10) / 10) : '';
         else v[k] = f[k].value;
       }
-      v.followWeight = follow.weight;
       v.followWx = follow.wx;
       v.followCg = follow.cg;
-      v.editedAt = editedAt;
-      v.ofp = appliedOfp.get();
       return v;
     }
 
-    // Guarda en la tablet y, si lo ha cambiado el piloto (publish), lo manda
-    // al plugin para que la otra tablet se ponga igual.
-    let publishTimer = null;
-    function save(publish = false) {
-      // Siempre después de lo último visto, aunque el reloj de la tablet atrase.
-      if (publish) editedAt = Math.max(Date.now(), editedAt + 1);
-      store.set(saveKey, collect());
-      if (publish) {
-        clearTimeout(publishTimer);
-        publishTimer = setTimeout(publishNow, 250);
-      }
-    }
-    function publishNow() {
-      clearTimeout(publishTimer);
-      wsSend({ type: 'inputs', kind, from: clientId, data: collect() });
-    }
-
     // Datos que llegan de la otra tablet.
-    let gotRemote = false;
-    function applyRemote(data) {
-      gotRemote = true;
-      if (!data || typeof data !== 'object') return;
-      // Lo de esta tablet es más reciente: se manda en vez de perderlo.
-      if (editTime(data) < editedAt) { publishNow(); return; }
-      editedAt = editTime(data);
-      if (data.ofp) appliedOfp.set(data.ofp);
+    const shared = sharedInputs(kind, { collect, apply(data) {
       const icaoChanged = (data.icao || '') !== (airport?.icao || f.icao.value);
       for (const k of FIELDS) {
         if (data[k] === undefined || !f[k]) continue;
         if (k === 'rwy' && icaoChanged) continue;  // se elige al cargar el aeropuerto
         f[k].value = toUi(k, data[k]);
       }
-      if (typeof data.followWeight === 'boolean') follow.weight = data.followWeight;
       if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
       if (typeof data.followCg === 'boolean') follow.cg = data.followCg;
       showFollow();
-      store.set(saveKey, { ...collect(), ...data });
+      store.set(saveKey(kind), { ...collect(), ...data });
       if (icaoChanged && data.icao) {
         f.rwy.replaceChildren();  // sin lista, collect conserva la pista recibida
         loadAirport(data.icao, false);
       }
       compute();
-    }
+    } });
+    const save = shared.save;
 
     function fillWeather(s) {
       if (Number.isFinite(s.windDirTrue)) f.windDir.value = Math.round(s.windDirTrue) % 360;
@@ -244,39 +248,22 @@
     }
 
     function showFollow() {
-      out('weight-src').textContent = follow.weight ? 'Following the aircraft weights.' : 'OEW and payload entered manually.';
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
+      out('cg-src').textContent = follow.cg ? 'Following the aircraft.' : 'Entered manually. Clear it to follow the aircraft.';
     }
     showFollow();
 
-    // X-Plane: total = vacío + pasajeros y carga (m_fixed) + combustible.
-    // El vacío se saca por diferencia para que la suma cuadre con el total.
-    // X-Plane solo da la carga total: CARGO se queda como esté y PAX es el resto.
-    function fillWeight(s) {
-      if (!Number.isFinite(s.weightKg)) return;
-      const fuel = Number.isFinite(s.fuelKg) ? s.fuelKg : 0;
-      const payload = Number.isFinite(s.payloadKg) ? s.payloadKg : 0;
-      const cargo = Math.min(payload, Math.max(0, fromUi('cargo') || 0));
-      f.empty.value = toUi('empty', s.weightKg - fuel - payload);
-      f.cargo.value = toUi('cargo', cargo);
-      f.pax.value = toUi('pax', payload - cargo);
-    }
-    // El combustible es siempre el real del avión.
-    function fillFuel(s) {
-      if (Number.isFinite(s.fuelKg)) f.fuel.value = toUi('fuel', s.fuelKg);
-    }
     // X-Plane 12 da el CG en % MAC; si no llega, se queda lo que haya escrito.
     function fillCg(s) {
       if (Number.isFinite(s.cgMac)) f.cg.value = s.cgMac.toFixed(1);
     }
     out('tow-label').textContent = isTo ? 'TOW' : 'LW';
+    out('fuel-label').textContent = isTo ? 'FOB' : 'LDG FUEL';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
-      const fields = () => [f.empty.value, f.pax.value, f.cargo.value, f.fuel.value, f.cg.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      const fields = () => [f.cg.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
       const before = fields();
-      fillFuel(s);
-      if (follow.weight) fillWeight(s);
       if (follow.wx) fillWeather(s);
       if (follow.cg) fillCg(s);
       return before !== fields();
@@ -293,7 +280,7 @@
       if (s.aircraft === lastIcaoAcf) return;
       lastIcaoAcf = s.aircraft;
       const m = P.aircraftModel(s.acf, s.aircraft);
-      const sv = store.get(saveKey);
+      const sv = store.get(saveKey(kind));
       setOptions(f.flaps, isTo ? m.labels.to : m.labels.ldg, sv.flaps ?? '1');
       setOptions(f.brake, m.labels.brake, sv.brake ?? '1');
       // Empuje con los nombres de la cabina (TOGA/FLEX, TO-1 + ATM…).
@@ -336,7 +323,7 @@
       f.icao.value = airport.icao;
       const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · ${fmt(airport.distanceNm)} NM away` : '';
       out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)} ft${dist}`;
-      const prev = store.get(saveKey).rwy;
+      const prev = store.get(saveKey(kind)).rwy;
       f.rwy.replaceChildren(...airport.runways.map((r) => new Option(
         `${r.name} · ${fmt(isTo ? r.toraM : r.ldaM)} m`, r.name)));
       if (airport.runways.some((r) => r.name === prev)) f.rwy.value = prev;
@@ -359,182 +346,62 @@
 
     // Combustible previsto al aterrizar en el aeropuerto elegido.
     function landingFuelKg(s) {
-      if (!s?.valid || !Number.isFinite(s.fuelKg)) {
-        out('ldg-fuel').textContent = '—';
-        out('ldg-src').textContent = '';
-        return fromUi('fuel') || 0;
-      }
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
+      const v = dispatch.values();
       const r = P.landingFuel({
         fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
         destElevFt: airport?.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
-        cruise: burn.cruise(), tripKg: fromUi('trip'), taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
+        cruise: burn.cruise(), learned: flights.profile, tripKg: v.trip, tripByPilot: v.tripByPilot,
+        taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
         flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
       });
-      out('ldg-fuel').textContent = fmtW(r.kg);
+      const acf = s.aircraft || 'aircraft';
       out('ldg-src').textContent = r.short ? 'NOT ENOUGH FUEL to reach this airport with these figures.' : {
         arrived: 'At this airport: using the fuel on board.',
-        plan: 'Estimated from the trip fuel.',
-        measured: `Estimated from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM.`,
-        none: 'No estimate yet: enter TRIP FUEL or load the OFP. LW uses the fuel on board.',
+        plan: `Estimated from the ${v.tripByPilot ? 'MANUAL' : 'SIMBRIEF'} trip fuel.`,
+        flown: `Estimated from your recorded ${acf} flights.`,
+        measured: `Estimated from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM${
+          flights.profile ? `, and your recorded ${acf} arrivals` : ''}.`,
+        none: 'No estimate yet: load the OFP or enter TRIP FUEL on DISPATCH. LW uses the fuel on board.',
       }[r.source];
       out('ldg-src').classList.toggle('bad', r.short);
       return r.kg;
     }
 
-    // Tabla OFP frente a simulador y avisos.
-    function renderOfp() {
-      const o = sb.ofp, s = latest;
-      const tbl = out('ofp-cmp'), warn = out('ofp-warn');
-      const warnings = [];
-      if (!o) {
-        out('ofp-info').textContent = sb.status || 'Enter your SimBrief user name or pilot ID.';
-        tbl.hidden = true;
-        warn.replaceChildren();
-        return;
-      }
-      const when = Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(5, 16).replace('T', ' ') + 'Z' : '';
-      out('ofp-info').textContent = sb.status ||
-        `${o.flight} · ${o.orig} → ${o.dest} · ${o.paxCount} pax · ${when}`;
-      const simType = (s?.aircraft || '').trim().toUpperCase();
-      const have = s?.valid && Number.isFinite(s.weightKg);
-      const gw = have ? s.weightKg : NaN;
-      const fuel = have ? (s.fuelKg || 0) : NaN, payload = have ? (s.payloadKg || 0) : NaN;
-      // El OEW bueno es el de X-Plane; el de SimBrief es el de su estructura y
-      // no se puede cambiar, así que esa diferencia no se marca.
-      // El combustible del plan solo se compara antes de salir. Sin la posición
-      // del origen, en cualquier sitio en tierra.
-      const fromOrig = have ? P.distanceNm(s.lat, s.lon, o.origLat, o.origLon) : NaN;
-      const atOrig = !!s?.onGround && !(fromOrig > 5);
-      const oewGap = have ? Math.abs(gw - fuel - payload - o.oew) : 0;
-      const rows = [
-        ['OEW', o.oew, gw - fuel - payload, Infinity],
-        ['PAYLOAD', o.payload, payload, 100],
-        ['ZFW', o.zfw, gw - fuel, oewGap + 100],
-        ['BLOCK FUEL / FOB', o.block, fuel, atOrig ? 100 : Infinity],
-        ['RAMP WT / GW', o.ramp, gw, atOrig ? oewGap + 150 : Infinity],
-      ];
-      const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
-      const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
-      let html = `<tr><th></th><th>OFP</th><th>SIM</th><th>Δ</th></tr>`;
-      const typeOk = !simType || !o.type || simType === o.type;
-      html += tr(['TYPE', o.type || '—', simType || '—', typeOk ? '✓' : '✗'], typeOk ? '' : 'bad');
-      for (const [name, plan, sim, tol] of rows) {
-        const d = sim - plan;
-        const ok = !Number.isFinite(d) || Math.abs(d) <= tol;
-        html += tr([name, fmtW(plan), fmtW(sim), Number.isFinite(d) ? sign(d) : '—'], ok ? '' : 'warn');
-      }
-      html += `<tr class="info"><td>EST TOW / LW</td><td colspan="3">${fmtW(o.tow)} / ${fmtW(o.ldw)}</td></tr>`;
-      tbl.innerHTML = html;
-      tbl.hidden = false;
-
-      if (!typeOk) warnings.push(`AIRCRAFT TYPE MISMATCH: OFP is ${o.type}, the sim has ${simType}.`);
-      if (have) {
-        if (Math.abs(payload - o.payload) > 100) warnings.push(`Loaded payload differs from the OFP by ${sign(payload - o.payload)} ${units.w}.`);
-        if (atOrig && fuel + 100 < o.block) warnings.push(`FOB is ${fmtW(o.block - fuel)} ${units.w} below the planned block fuel.`);
-      }
-      warn.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
-    }
-
     function applyOfp(o) {
       const icao = isTo ? o.orig : o.dest;
-      const rwy = isTo ? o.origRwy : o.destRwy;
-      // SimBrief sí sabe cuánto es carga: CARGO del OFP y PAX el resto de lo
-      // cargado en X-Plane (o el del OFP si los pesos van a mano).
-      f.cargo.value = toUi('cargo', o.cargo);
-      if (isTo) f.block.value = toUi('block', o.block);
-      else f.trip.value = toUi('trip', o.trip);
-      if (follow.weight && latest?.valid) fillWeight(latest);
-      else f.pax.value = toUi('pax', o.pax);
-      if (icao) {
-        f.icao.value = icao;
-        f.rwy.replaceChildren();  // sin lista, collect conserva la pista del OFP
-        store.set(saveKey, { ...collect(), rwy });
-        loadAirport(icao, false);
-      }
+      if (!icao) return;
+      f.icao.value = icao;
+      f.rwy.replaceChildren();  // sin lista, collect conserva la pista del OFP
+      store.set(saveKey(kind), { ...collect(), rwy: isTo ? o.origRwy : o.destRwy });
+      loadAirport(icao, false);
       save(true);  // ya, sin esperar al aeropuerto: X-Plane puede estar cargándolos
-    }
-
-    // --- Cargar el avión ---
-    // Manda a X-Plane PAX + CARGO y el combustible, y luego enseña lo que ha
-    // quedado cargado de verdad: el avión puede tener su propia lógica.
-    let loading = false;
-    function showLoad(text, cls = '') {
-      out('load-info').textContent = text;
-      out('load-info').className = `hint ${cls}`;
-    }
-    function loadButtons() {
-      const s = latest;
-      root.querySelector('[data-action="load"]').disabled =
-        loading || !s?.valid || !s.onGround || s.gsKt > 1 || f.block.value === '';
-      root.querySelector('[data-action="ofp-weights"]').disabled = loading || !sb.ofp;
-    }
-    async function loadAircraft() {
-      const payload = Math.round((fromUi('pax') || 0) + (fromUi('cargo') || 0));
-      const cargo = fromUi('cargo') || 0;
-      const fuel = Math.round(fromUi('block'));
-      const w = (kg) => `${fmtW(kg)} ${units.w}`;
-      loading = true;
-      loadButtons();
-      showLoad('Loading…');
-      try {
-        const res = await fetch(`api/load?payloadKg=${payload}&fuelKg=${fuel}`, { method: 'POST', headers: { 'X-EFB': '1' } });
-        const r = await res.json();
-        if (r.error) {
-          showLoad({
-            not_stopped: 'The aircraft must be stopped on the ground.',
-            over_mtow: `Not loaded: over the MTOW of ${w(r.limitKg)}.`,
-            over_payload: `Not loaded: the maximum payload is ${w(r.limitKg)}.`,
-            over_fuel: `Not loaded: the tanks hold ${w(r.limitKg)}.`,
-            unsupported: 'This aircraft does not accept weights from the EFB.',
-            busy: 'The other tablet is loading the aircraft.',
-            timeout: 'X-Plane did not answer. Close its menus and try again.',
-          }[r.error] || 'Not loaded: check the figures.', 'bad');
-          return;
-        }
-        const ok = Math.abs(r.payloadKg - payload) <= 20 && Math.abs(r.fuelKg - fuel) <= 20;
-        if (ok) showLoad(`Loaded: payload ${w(r.payloadKg)}, fuel ${w(r.fuelKg)}.`, 'good');
-        else showLoad(`The aircraft changed the load: it has payload ${w(r.payloadKg)} and fuel ${w(r.fuelKg)}. Use its own loading page.`, 'bad');
-        // A partir de aquí manda otra vez lo que hay en el avión.
-        for (const p of panels) p.onLoaded(cargo);
-      } catch {
-        showLoad('No connection to the simulator.', 'bad');
-      } finally {
-        loading = false;
-        loadButtons();
-      }
     }
 
     function compute() {
       result = null;
-      renderOfp();
-      loadButtons();
       const s = latest;
       const speedsEl = out('speeds'), factsEl = out('facts'), warnEl = out('warnings'), bar = out('bar');
       const rwy = airport?.runways.find((r) => r.name === f.rwy.value);
       const missing = [];
       if (!s?.valid) missing.push('sim data');
       if (!rwy) missing.push('airport and runway');
-      const payload = (fromUi('pax') || 0) + (fromUi('cargo') || 0);
-      out('payload').textContent = fmtW(payload);
-      const zfw = fromUi('empty') + payload;
+      // Los pesos son siempre los del avión: lo que se carga se decide en DISPATCH.
+      const zfw = s?.valid ? s.weightKg - (s.fuelKg || 0) : NaN;
+      const fuel = !s?.valid ? NaN : isTo ? s.fuelKg || 0 : landingFuelKg(s);
       const inp = {
-        weightKg: zfw + (isTo ? fromUi('fuel') || 0 : landingFuelKg(s)), oatC: num(f.oat.value), qnhHpa: fromUi('qnh'),
+        weightKg: zfw + fuel, oatC: num(f.oat.value), qnhHpa: readQnh(),
         cgMac: isTo ? num(f.cg.value) : NaN,
         windDirTrue: num(f.windDir.value) || 0, windKt: num(f.windKt.value) || 0,
         elevFt: airport?.elevFt ?? 0, wet: f.wet.value === '1',
         flapIndex: Number(f.flaps.value || 1), brakeIndex: Number(f.brake.value || 1),
         thrustMode: f.thrust.value, rwy,
       };
-      // Pesos a mano que ya no son los del avión: que se vea.
-      const zfwDiff = zfw - (s?.valid ? s.weightKg - (s.fuelKg || 0) : NaN);
-      const warnZfw = !follow.weight && Math.abs(zfwDiff) > 50;
-      out('zfw-diff').hidden = !warnZfw;
-      if (warnZfw) out('zfw-diff').textContent = `ZFW entered manually: ${zfwDiff > 0 ? '+' : ''}${fmtW(zfwDiff)} ${units.w} vs the aircraft. Press Get sim weights to match it.`;
-      out('zfw').textContent = zfw > 0 ? fmtW(zfw) : '—';
-      out('tow').textContent = inp.weightKg > 0 ? fmtW(inp.weightKg) : '—';
-      if (!(inp.weightKg > 0)) missing.push('OEW');
+      out('zfw').textContent = fmtW(zfw);
+      out('fuel').textContent = fmtW(fuel);
+      out('tow').textContent = fmtW(inp.weightKg);
+      if (s?.valid && !(inp.weightKg > 0)) missing.push('aircraft weight');
       if (!Number.isFinite(inp.oatC)) missing.push('OAT');
       if (!(inp.qnhHpa > 800)) missing.push('QNH');
       if (missing.length) {
@@ -604,11 +471,8 @@
       }));
     }
 
-    try { f.sbuser.value = localStorage.getItem(SB_USER) || ''; } catch {}
-    root.querySelector('[data-action="ofp"]').addEventListener('click', () => loadOfp(f.sbuser.value, true));
     form.addEventListener('input', (e) => {
-      if (e.target.name === 'icao' || e.target.name === 'sbuser') return;
-      if (['empty', 'pax', 'cargo'].includes(e.target.name)) follow.weight = false;
+      if (e.target.name === 'icao') return;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
       if (e.target.name === 'cg') follow.cg = false;
       showFollow();
@@ -625,18 +489,6 @@
       }
       if (e.target.name === 'icao' && f.icao.value.trim().length >= 3) loadAirport(f.icao.value.trim());
     });
-    root.querySelector('[data-action="load"]').addEventListener('click', loadAircraft);
-    root.querySelector('[data-action="ofp-weights"]').addEventListener('click', () => {
-      const o = sb.ofp;
-      f.pax.value = toUi('pax', o.pax);
-      f.cargo.value = toUi('cargo', o.cargo);
-      f.block.value = toUi('block', o.block);
-      follow.weight = false;  // aún no está cargado
-      showFollow();
-      showLoad('OFP weights ready. Press LOAD AIRCRAFT to send them to X-Plane.');
-      save(true);
-      compute();
-    });
     form.addEventListener('submit', (e) => e.preventDefault());
     root.querySelector('[data-action="nearest"]').addEventListener('click', () => loadAirport(''));
     root.querySelector('[data-action="sim-weather"]').addEventListener('click', () => {
@@ -646,48 +498,22 @@
       save(true);
       compute();
     });
-    root.querySelector('[data-action="sim-weight"]').addEventListener('click', () => {
-      follow.weight = true;
-      follow.cg = true;
-      showFollow();
-      if (latest?.valid) { fillWeight(latest); fillCg(latest); }
-      save(true);
-      compute();
-    });
-
     let lastCompute = 0;
     let result = null;  // último cálculo, para la página FMS
     return {
       kind,
-      // Cambio de unidades: se guarda en kg/hPa con las viejas y se vuelve a
-      // escribir con las nuevas.
-      snapshot: () => collect(),
+      compute,
+      applyOfp,
+      onRemote: shared.onRemote,
+      onConnected: shared.onConnected,
+      // Cambio de unidades: se guarda en hPa con la vieja y se vuelve a
+      // escribir con la nueva.
+      snapshot: collect,
       result: () => result,
-      setSbUser(u) { if (f.sbuser.value !== u) f.sbuser.value = u; },
-      onLoaded(cargo) {
-        follow.weight = true;
-        f.cargo.value = toUi('cargo', cargo);
-        if (latest?.valid) fillWeight(latest);
-        showFollow();
-        save(true);
-        compute();
-      },
-      onOfp(o, apply) {
-        if (o && apply) applyOfp(o);
-        renderOfp();
-      },
       restore(v) {
         setQnhLimits();
-        for (const k of [...WEIGHTS, 'qnh']) f[k].value = toUi(k, v[k]);
+        f.qnh.value = toUi('qnh', v.qnh);
         compute();
-      },
-      onRemote(msg) { if (msg.from !== clientId) applyRemote(msg.data); },
-      // Al conectar: si el plugin no tenía datos de esta pantalla (recién
-      // arrancado), le damos los nuestros para que los reparta, si los ha
-      // tocado un piloto.
-      onConnected() {
-        gotRemote = false;
-        setTimeout(() => { if (!gotRemote && editedAt) publishNow(); }, 1000);
       },
       onState(s) {
         if (!s.valid) return;
@@ -696,14 +522,13 @@
           filled = true;
           // Primera conexión: completar lo que esté vacío con datos del simulador.
           if (f.oat.value === '' || f.qnh.value === '') fillWeather(s);
-          if (f.empty.value === '') fillWeight(s);
           syncFromSim(s);
           if (f.icao.value) loadAirport(f.icao.value, false);
           else if (isTo || s.onGround) loadAirport('', false);
           save();
         }
-        // Recalcular en cuanto cambian el peso o el clima, y cada segundo por
-        // si cambia algo más del avión.
+        // Recalcular en cuanto cambia el clima, y cada segundo por si cambia algo
+        // del avión.
         const changed = syncFromSim(s);
         if (changed) save();
         const now = Date.now();
@@ -711,6 +536,263 @@
       },
     };
   }
+
+  // --- DISPATCH ----------------------------------------------------------------
+  // Carga y combustible. Lo de SimBrief y lo escrito a mano van en apartados
+  // distintos y no se mezclan: el piloto elige cuál está en uso, y eso es lo que
+  // carga LOAD AIRCRAFT y el TRIP FUEL que usa LANDING.
+  function DispatchPanel() {
+    const kind = 'dispatch';
+    const root = $('view-dispatch');
+    const form = root.querySelector('form');
+    const f = form.elements;
+    const out = (name) => root.querySelector(`[data-out="${name}"]`);
+    const button = (name) => root.querySelector(`[data-action="${name}"]`);
+    const FIELDS = ['pax', 'cargo', 'block', 'trip'];
+    const NAMES = { simbrief: 'SIMBRIEF', manual: 'MANUAL' };
+    const read = (k) => (f[k].value === '' ? NaN : wIn(num(f[k].value)));
+    const show = (k, kg) => { f[k].value = Number.isFinite(num(kg)) ? String(Math.round(wOut(num(kg)))) : ''; };
+
+    let source = 'manual';
+    function collect() {
+      const v = { source, ofp: sb.ofp };
+      for (const k of FIELDS) v[k] = Number.isFinite(read(k)) ? String(Math.round(read(k))) : '';
+      return v;
+    }
+    function put(data) {
+      for (const k of FIELDS) show(k, data[k]);
+      sb.ofp = reviveOfp(data.ofp);
+      source = data.source === 'simbrief' && sb.ofp ? 'simbrief' : 'manual';
+    }
+    put(store.get(saveKey(kind)));
+    const shared = sharedInputs(kind, { collect, apply(data) {
+      put(data);
+      store.set(saveKey(kind), data);
+      refresh();
+    } });
+
+    // Lo que está en uso, en kg; NaN en lo que falte. Sin TRIP FUEL a mano vale el
+    // de SimBrief, pero sin mandar sobre lo que gastaron los vuelos grabados.
+    function values() {
+      const v = source === 'simbrief'
+        ? { pax: sb.ofp.pax, cargo: sb.ofp.cargo, block: sb.ofp.block, trip: NaN }
+        : Object.fromEntries(FIELDS.map((k) => [k, read(k)]));
+      const tripByPilot = v.trip > 0;
+      if (!tripByPilot) v.trip = sb.ofp ? sb.ofp.trip : NaN;
+      const payload = Number.isFinite(v.pax) || Number.isFinite(v.cargo) ? (v.pax || 0) + (v.cargo || 0) : NaN;
+      return { ...v, payload, source, tripByPilot };
+    }
+
+    // Repinta esta pestaña y recalcula las que usan estos datos.
+    function refresh() {
+      render();
+      for (const p of panels) p.compute();
+    }
+    function changed() { showLoad(''); shared.save(true); refresh(); }
+    function use(name) { source = name; changed(); }
+
+    let loading = false;
+    function showLoad(text, cls = '') {
+      out('load-info').textContent = text;
+      out('load-info').className = `hint ${cls}`;
+    }
+    const withUnit = (kg) => `${fmtW(kg)} ${units.w}`;
+
+    function render() {
+      const o = sb.ofp, s = latest, v = values();
+      root.dataset.source = source;
+      out('sb-state').textContent = source === 'simbrief' ? 'IN USE' : 'NOT IN USE';
+      out('manual-state').textContent = source === 'manual' ? 'IN USE' : 'NOT IN USE';
+      button('use-simbrief').disabled = !o || source === 'simbrief';
+      button('use-manual').disabled = source === 'manual';
+      button('copy').disabled = !o;
+
+      const when = o && Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(5, 16).replace('T', ' ') + 'Z' : '';
+      out('ofp-info').textContent = sb.status ||
+        (o ? `${o.flight} · ${o.orig} → ${o.dest} · ${o.paxCount} pax · ${when}` : 'Enter your SimBrief user name or pilot ID.');
+      out('sb-values').innerHTML = !o ? '' : [
+        ['PAX', o.pax], ['CARGO', o.cargo], ['PAYLOAD', o.payload], ['BLOCK FUEL', o.block], ['TRIP FUEL', o.trip],
+        ['EST ZFW', o.zfw], ['EST TOW', o.tow], ['EST LW', o.ldw],
+      ].map(([k, kg]) => `<dt>${k}</dt><dd>${esc(withUnit(kg))}</dd>`).join('');
+
+      const mPax = read('pax'), mCargo = read('cargo');
+      out('payload').textContent = Number.isFinite(mPax) || Number.isFinite(mCargo) ? fmtW((mPax || 0) + (mCargo || 0)) : '—';
+
+      const ready = Number.isFinite(v.payload) && Number.isFinite(v.block);
+      out('load-values').textContent = ready
+        ? `${NAMES[source]}: payload ${withUnit(v.payload)}, fuel ${withUnit(v.block)}`
+        : 'MANUAL: enter PAX, CARGO and FUEL TO LOAD';
+      button('load').textContent = `LOAD ${NAMES[source]} VALUES`;
+      button('load').disabled = loading || !ready || !s?.valid || !s.onGround || s.gsKt > 1;
+      renderComparison(o, s, v);
+      renderFlights(o, s);
+    }
+
+    // Tabla SimBrief frente a X-Plane y avisos.
+    function renderComparison(o, s, v) {
+      const tbl = out('ofp-cmp'), warn = out('ofp-warn');
+      tbl.hidden = !o;
+      out('cmp-empty').hidden = !!o;
+      const warnings = [];
+      const have = !!s?.valid && Number.isFinite(s.weightKg);
+      const gw = have ? s.weightKg : NaN;
+      const fuel = have ? (s.fuelKg || 0) : NaN, payload = have ? (s.payloadKg || 0) : NaN;
+      const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
+      if (o) {
+        const simType = (s?.aircraft || '').trim().toUpperCase();
+        // El OEW bueno es el de X-Plane; el de SimBrief es el de su estructura y
+        // no se puede cambiar, así que esa diferencia no se marca.
+        // El combustible del plan solo se compara antes de salir. Sin la posición
+        // del origen, en cualquier sitio en tierra.
+        const fromOrig = have ? P.distanceNm(s.lat, s.lon, o.origLat, o.origLon) : NaN;
+        const atOrig = !!s?.onGround && !(fromOrig > 5);
+        const oewGap = have ? Math.abs(gw - fuel - payload - o.oew) : 0;
+        const rows = [
+          ['OEW', o.oew, gw - fuel - payload, Infinity],
+          ['PAYLOAD', o.payload, payload, 100],
+          ['ZFW', o.zfw, gw - fuel, oewGap + 100],
+          ['BLOCK / FOB', o.block, fuel, atOrig ? 100 : Infinity],
+          ['RAMP / GW', o.ramp, gw, atOrig ? oewGap + 150 : Infinity],
+        ];
+        const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
+        let html = '<tr><th></th><th>SIMBRIEF</th><th>X-PLANE</th><th>Δ</th></tr>';
+        const typeOk = !simType || !o.type || simType === o.type;
+        html += tr(['TYPE', o.type || '—', simType || '—', typeOk ? '✓' : '✗'], typeOk ? '' : 'bad');
+        for (const [name, plan, sim, tol] of rows) {
+          const d = sim - plan;
+          const ok = !Number.isFinite(d) || Math.abs(d) <= tol;
+          html += tr([name, fmtW(plan), fmtW(sim), Number.isFinite(d) ? sign(d) : '—'], ok ? '' : 'warn');
+        }
+        tbl.innerHTML = html;
+        if (!typeOk) warnings.push(`AIRCRAFT TYPE MISMATCH: OFP is ${o.type}, the sim has ${simType}.`);
+        if (have && atOrig && fuel + 100 < o.block) warnings.push(`FOB is ${fmtW(o.block - fuel)} ${units.w} below the planned block fuel.`);
+      }
+      // Lo cargado se compara con lo que está en uso, venga de donde venga.
+      if (have && Number.isFinite(v.payload) && Math.abs(payload - v.payload) > 100) {
+        warnings.push(`Loaded payload differs from the ${NAMES[source]} value by ${sign(payload - v.payload)} ${units.w}.`);
+      }
+      warn.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
+    }
+
+    function renderFlights(o, s) {
+      const p = flights.profile, acf = s?.aircraft || 'aircraft';
+      const el = out('flights');
+      el.classList.remove('warn');
+      if (!p) {
+        el.textContent = `No complete ${acf} flight recorded yet. Fly one without time acceleration in the descent and LANDING will use its fuel figures.`;
+        return;
+      }
+      const parts = [`${acf}, ${p.count} flight${p.count > 1 ? 's' : ''}: descent and arrival burn ${withUnit(p.arrival.kg)} in ${fmt(p.arrival.nm)} NM.`];
+      if (o && o.routeNm > 0) {
+        const trip = P.tripFromFlights(p, o.routeNm);
+        parts.push(`Trip fuel for this route: ${withUnit(trip)}. SimBrief: ${withUnit(o.trip)}.`);
+        el.classList.toggle('warn', trip > 1.1 * o.trip);
+      }
+      el.textContent = parts.join(' ');
+    }
+
+    // Manda a X-Plane la carga y el combustible en uso, y luego enseña lo que ha
+    // quedado cargado de verdad: el avión puede tener su propia lógica.
+    async function loadAircraft() {
+      const v = values();
+      const payload = Math.round(v.payload), fuel = Math.round(v.block);
+      loading = true;
+      render();
+      showLoad('Loading…');
+      try {
+        const res = await fetch(`api/load?payloadKg=${payload}&fuelKg=${fuel}`, { method: 'POST', headers: { 'X-EFB': '1' } });
+        const r = await res.json();
+        if (r.error) {
+          showLoad({
+            not_stopped: 'The aircraft must be stopped on the ground.',
+            over_mtow: `Not loaded: over the MTOW of ${withUnit(r.limitKg)}.`,
+            over_payload: `Not loaded: the maximum payload is ${withUnit(r.limitKg)}.`,
+            over_fuel: `Not loaded: the tanks hold ${withUnit(r.limitKg)}.`,
+            unsupported: 'This aircraft does not accept weights from the EFB.',
+            busy: 'The other tablet is loading the aircraft.',
+            timeout: 'X-Plane did not answer. Close its menus and try again.',
+          }[r.error] || 'Not loaded: check the figures.', 'bad');
+          return;
+        }
+        const ok = Math.abs(r.payloadKg - payload) <= 20 && Math.abs(r.fuelKg - fuel) <= 20;
+        if (ok) showLoad(`Loaded: payload ${withUnit(r.payloadKg)}, fuel ${withUnit(r.fuelKg)}.`, 'good');
+        else showLoad(`The aircraft changed the load: it has payload ${withUnit(r.payloadKg)} and fuel ${withUnit(r.fuelKg)}. Use its own loading page.`, 'bad');
+      } catch {
+        showLoad('No connection to the simulator.', 'bad');
+      } finally {
+        loading = false;
+        render();
+      }
+    }
+
+    try { f.sbuser.value = localStorage.getItem(SB_USER) || ''; } catch {}
+    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('input', (e) => { if (FIELDS.includes(e.target.name)) changed(); });
+    button('ofp').addEventListener('click', () => loadOfp(f.sbuser.value, true));
+    button('use-simbrief').addEventListener('click', () => use('simbrief'));
+    button('use-manual').addEventListener('click', () => use('manual'));
+    button('copy').addEventListener('click', () => {
+      for (const k of ['pax', 'cargo', 'block']) show(k, sb.ofp[k]);
+      changed();
+    });
+    button('load').addEventListener('click', loadAircraft);
+
+    let lastRender = 0;
+    return {
+      kind,
+      values,
+      render,
+      snapshot: collect,
+      restore(v) { for (const k of FIELDS) show(k, v[k]); render(); },
+      onRemote: shared.onRemote,
+      onConnected: shared.onConnected,
+      // OFP recién descargado y aplicado, o borrado: pasa a estar en uso.
+      setOfp(o) {
+        sb.ofp = o;
+        source = o ? 'simbrief' : 'manual';
+        changed();
+      },
+      onState() {
+        if (Date.now() - lastRender < 1000) return;
+        lastRender = Date.now();
+        render();
+      },
+    };
+  }
+
+  // --- Vuelos grabados -----------------------------------------------------------
+  // El plugin guarda cada vuelo en un CSV. De los del avión cargado se saca lo que
+  // gasta de verdad, sobre todo en el descenso y la llegada (flights.js).
+  const flights = {
+    profile: null,
+    aircraft: '',
+    seen: new Map(),  // nombre del fichero -> resumen, o null si no sirve
+    async load(aircraft) {
+      try {
+        const res = await fetch(`api/flights?aircraft=${encodeURIComponent(aircraft)}`, { cache: 'no-store' });
+        const { files } = await res.json();
+        const list = [];
+        for (const { name, bytes } of files) {
+          const id = `${name}:${bytes}`;
+          if (!this.seen.has(id)) {
+            const csv = await fetch(`api/flight?name=${encodeURIComponent(name)}`, { cache: 'no-store' });
+            this.seen.set(id, csv.ok ? EFBFlights.summary(await csv.text()) : null);
+          }
+          list.push(this.seen.get(id));
+        }
+        if (aircraft === this.aircraft) this.profile = EFBFlights.learn(list);
+      } catch { /* sin conexión: se vuelve a pedir al reconectar */ }
+    },
+    // Al cambiar de avión, y al despegar, tocar tierra o parar por si hay uno nuevo.
+    onState(s) {
+      if (!s.valid || !s.aircraft || !window.EFBFlights) return;
+      const key = `${s.aircraft}/${s.onGround}/${s.onGround && s.gsKt < 1}`;
+      if (key === this.key) return;
+      this.key = key;
+      if (s.aircraft !== this.aircraft) { this.aircraft = s.aircraft; this.profile = null; }
+      this.load(s.aircraft);
+    },
+  };
 
   // --- FMS ---------------------------------------------------------------------
   // Lo que el piloto teclea en el FMS, en orden. Al tocar una línea se marca
@@ -755,15 +837,10 @@
 
   // --- SimBrief ----------------------------------------------------------------
   // La tablet descarga el último OFP directamente de SimBrief (permite CORS).
-  // Solo hace falta el usuario o el ID de SimBrief; se guarda en la tablet.
+  // Solo hace falta el usuario o el ID de SimBrief; se guarda en la tablet. El
+  // OFP va con los datos compartidos de DISPATCH: la otra tablet lo tiene sin
+  // descargarlo, y no lo aplica otra vez encima de lo que el piloto ha cambiado.
   const SB_USER = 'efb.simbrief.user';
-  const SB_APPLIED = 'efb.simbrief.applied';
-  // Último OFP aplicado. Va con los datos compartidos: si no, la segunda tablet
-  // lo aplicaría otra vez encima de lo que el piloto ya ha cambiado.
-  const appliedOfp = {
-    get() { try { return localStorage.getItem(SB_APPLIED) || ''; } catch { return ''; } },
-    set(id) { try { localStorage.setItem(SB_APPLIED, id); } catch {} },
-  };
   const sb = { ofp: null, status: '' };
   const str = (v) => (typeof v === 'string' ? v : '');
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -793,47 +870,60 @@
     };
   }
 
-  // apply: rellena aeropuertos, pistas y el reparto PAX/CARGO. Al arrancar
-  // solo se aplica un OFP nuevo, para no pisar lo que el piloto cambió.
+  // JSON convierte los NaN en null, que al calcular valdría 0.
+  function reviveOfp(o) {
+    if (!o || typeof o !== 'object') return null;
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? NaN : v]));
+  }
+
+  // apply: pone en uso los datos del OFP y rellena aeropuertos y pistas. Al
+  // arrancar solo se aplica un OFP nuevo, para no pisar lo que el piloto cambió.
   async function loadOfp(user, apply) {
     user = (user || '').trim();
     try { localStorage.setItem(SB_USER, user); } catch {}
-    for (const p of panels) p.setSbUser(user);
-    if (!user) { sb.ofp = null; sb.status = ''; panels.forEach((p) => p.onOfp(null, false)); return; }
+    if (!user) { sb.status = ''; dispatch.setOfp(null); return; }
     sb.status = 'Loading OFP…';
-    panels.forEach((p) => p.onOfp(sb.ofp, false));
+    dispatch.render();
     const q = /^\d+$/.test(user) ? `userid=${user}` : `username=${encodeURIComponent(user)}`;
     try {
       const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${q}&json=1`, { cache: 'no-store' });
       const o = parseOfp(await res.json());
-      if (apply === undefined) apply = o.id !== appliedOfp.get();
-      sb.ofp = o;
       sb.status = '';
-      if (apply) appliedOfp.set(o.id);
-      panels.forEach((p) => p.onOfp(o, apply));
+      if (apply ?? o.id !== sb.ofp?.id) {
+        dispatch.setOfp(o);
+        for (const p of panels) p.applyOfp(o);
+      } else dispatch.render();
     } catch (err) {
       sb.status = `SimBrief: ${err.message === 'Failed to fetch' ? 'no internet connection on this tablet' : err.message}.`;
-      panels.forEach((p) => p.onOfp(sb.ofp, false));
+      dispatch.render();
     }
   }
 
-  let panels = [];
+  let panels = [];      // TAKEOFF y LANDING
+  let dispatch = null;
+  const inputPages = () => [dispatch, ...panels].filter(Boolean);
+  const failed = (kind, text) => {
+    $(`view-${kind}`).innerHTML = '<p class="error"></p>';
+    $(`view-${kind}`).firstChild.textContent = text;
+  };
   if (!P) {
-    for (const k of ['takeoff', 'landing']) {
-      $(`view-${k}`).innerHTML = '<p class="error">Could not load the performance module (perf.js). Reload the page with Ctrl+F5.</p>';
-    }
+    for (const k of ['dispatch', 'takeoff', 'landing']) failed(k, 'Could not load the performance module (perf.js). Reload the page with Ctrl+F5.');
   } else {
+    dispatch = DispatchPanel();
     for (const k of ['takeoff', 'landing']) {
       try {
         panels.push(PerfPanel(k));
       } catch (err) {
-        $(`view-${k}`).innerHTML = '<p class="error"></p>';
-        $(`view-${k}`).firstChild.textContent = `Error setting up the page: ${err.message}`;
+        failed(k, `Error setting up the page: ${err.message}`);
       }
     }
+    dispatch.render();
   }
   showUnits();
-  try { const u = localStorage.getItem(SB_USER); if (u) loadOfp(u); } catch {}
+  // Un segundo después, para que antes lleguen los datos de la otra tablet.
+  setTimeout(() => {
+    try { const u = localStorage.getItem(SB_USER); if (u && dispatch) loadOfp(u); } catch {}
+  }, 1000);
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------
@@ -857,13 +947,14 @@
 
     ws.onopen = () => {
       retryMs = 500;
-      for (const p of panels) p.onConnected();
+      flights.key = '';
+      for (const p of inputPages()) p.onConnected();
     };
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.type === 'inputs') {
-        panels.find((p) => p.kind === msg.kind)?.onRemote(msg);
+        inputPages().find((p) => p.kind === msg.kind)?.onRemote(msg);
         return;
       }
       if (msg.type !== 'state') return;

@@ -53,7 +53,7 @@
       text('COST INDEX', o.ci),
       text('CRZ FL', o.crzFt >= 1000 ? `FL${String(Math.round(o.crzFt / 100)).padStart(3, '0')}` : ''),
       { ...text('ROUTE', o.route), wide: true },
-    ] : [], o ? '' : 'Load the SimBrief OFP on the TAKEOFF page.');
+    ] : [], o ? '' : 'Load the SimBrief OFP on the DISPATCH page.');
 
     page('perf', names.perf, to ? [
       weight('ZFW', to.zfwKg),

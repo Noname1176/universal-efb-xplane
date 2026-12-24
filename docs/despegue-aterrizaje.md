@@ -1,8 +1,10 @@
 # Cálculo de despegue y aterrizaje
 
-La EFB tiene dos pestañas nuevas, **Despegue** y **Aterrizaje**. Cada una
-calcula las velocidades y la pista necesaria con el peso, el clima y la pista
-que lee de X-Plane. Todos los campos se pueden corregir a mano.
+Las pestañas **TAKEOFF** y **LANDING** calculan las velocidades y la pista
+necesaria con el peso, el clima y la pista que leen de X-Plane. La carga y el
+combustible, de SimBrief o a mano, van aparte, en **DISPATCH**. En TAKEOFF y
+LANDING se pueden corregir a mano el aeropuerto, la pista, el clima, el CG y la
+configuración; los pesos son siempre los del avión.
 
 > Es un cálculo aproximado, sin tablas del fabricante. Sirve para simulación,
 > no para volar de verdad.
@@ -27,8 +29,8 @@ Los pesos y las distancias se muestran sin punto de miles (209327 kg).
 
 | Dato | Origen |
 | --- | --- |
-| Pesos | Pasajeros y carga = `m_fixed`, combustible = `m_fuel_total`, vacío = `m_total` − los dos anteriores (botón **Peso del simulador**). ZFW = vacío + pasajeros y carga; peso usado = ZFW + combustible. En Aterrizaje, el combustible es el previsto al aterrizar. |
-| Temperatura, QNH, viento | Clima de X-Plane en el avión (botón **Leer clima del simulador**). El viento es en grados verdaderos, como lo da X-Plane. |
+| Pesos | Combustible (FOB) = `m_fuel_total`; ZFW = `m_total` − combustible. TOW = ZFW + FOB. En LANDING, el combustible es el previsto al aterrizar. |
+| Temperatura, QNH, viento | Clima de X-Plane en el avión (botón **Get sim weather**). El viento es en grados verdaderos, como lo da X-Plane. |
 | Pistas | `apt.dat` de X-Plane: primero los paquetes de *Custom Scenery* en el orden de `scenery_packs.ini`, luego los aeropuertos globales. El plugin los lee en segundo plano al arrancar; tarda unos segundos. |
 | Velocidades de pérdida, peso máximo, motores, empuje | Datos de Plane Maker del avión cargado (`acf_Vs`, `acf_Vso`, `acf_m_max`, `acf_en_type`, `acf_tmax`, `acf_pmax`) |
 
@@ -54,43 +56,49 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   Boeing y Embraer E-Jets (flaps 1, 2 y 4; FLEX); en el resto,
   mínimos/medios/máximos.
 
-## Pesos
+## DISPATCH: SimBrief y datos a mano
 
-- **FOB** es siempre el combustible real del avión en X-Plane y no se puede
-  escribir.
-- **PAYLOAD** se divide en **PAX** y **CARGO**, con una casilla con la suma.
-  X-Plane solo da la carga total: al seguir al simulador, CARGO se queda como
-  esté y PAX es el resto. Si se cambia OEW, PAX o CARGO a mano, dejan de
-  seguir al simulador hasta pulsar «Get sim weights».
-- ZFW = OEW + PAX + CARGO; TOW/LW = ZFW + FOB.
+Los datos de SimBrief y los que escribe el piloto van en dos apartados con
+colores distintos y no se mezclan:
 
-## SimBrief
+- **SIMBRIEF · READ ONLY** (azul): PAX, CARGO, PAYLOAD, BLOCK FUEL, TRIP FUEL y
+  pesos previstos del OFP. No se pueden cambiar.
+- **MANUAL ENTRY** (naranja): PAX, CARGO, FUEL TO LOAD y TRIP FUEL. «Copy from
+  SimBrief» copia PAX, CARGO y FUEL TO LOAD del OFP para cambiar solo alguno.
+  TRIP FUEL vacío (AUTO) deja que lo calcule la EFB.
 
-- Se escribe una vez el usuario o el Pilot ID de SimBrief y se pulsa «Load
-  OFP». La tablet descarga el último OFP directamente de SimBrief (necesita
-  internet) y lo vuelve a leer al abrir la página. El usuario se guarda solo
-  en esa tablet.
-- Rellena el aeropuerto y la pista (origen en despegue, destino en aterrizaje)
-  y el CARGO; PAX es el resto de la carga que hay en X-Plane. Al abrir la
-  página solo se aplica un OFP nuevo, para no pisar cambios hechos a mano.
-- Compara OFP y simulador: tipo de avión, OEW, payload, ZFW, combustible y
-  peso en rampa. Avisa si el tipo no coincide, si el payload difiere más de
-  100 kg o si falta combustible en el aeropuerto de salida.
-- El OEW bueno es el de X-Plane. El de SimBrief es el de su airframe: la
-  diferencia se enseña, pero no se marca como error.
+Solo uno está en uso, y lo dice arriba (IN USE / NOT IN USE). Se elige con «USE
+SIMBRIEF VALUES» y «USE MANUAL VALUES». Al cargar un OFP nuevo pasa a estar en
+uso SimBrief; lo escrito a mano no se borra. Escribir a mano no cambia el que
+está en uso.
 
-## Cargar el avión (LOAD AIRCRAFT)
-
-En TAKEOFF se escriben PAX, CARGO y FUEL TO LOAD, o se copian del OFP con «Use
-OFP», y «LOAD AIRCRAFT» los manda a X-Plane. Solo con el avión parado
-en tierra. No carga nada si se pasa del MTOW, de la carga máxima o de la
-capacidad de los depósitos.
+**LOAD AIRCRAFT**: el botón dice qué valores va a cargar (LOAD SIMBRIEF VALUES o
+LOAD MANUAL VALUES) y encima salen las cifras. Solo con el avión parado en tierra.
+No carga nada si se pasa del MTOW, de la carga máxima o de la capacidad de los
+depósitos.
 
 - La carga va a `m_fixed` y X-Plane la reparte entre las estaciones del avión.
   El combustible va a `m_fuel`, en proporción al tamaño de cada depósito.
 - Un segundo después se lee lo que hay de verdad y se avisa si no coincide:
   algunos aviones llevan su propia carga y pueden deshacer la nuestra.
 - Ruta: `POST /api/load?payloadKg=&fuelKg=` con la cabecera `X-EFB`.
+
+**SimBrief**: se escribe una vez el usuario o el Pilot ID y se pulsa «Load OFP».
+La tablet descarga el último OFP directamente de SimBrief (necesita internet) y lo
+vuelve a mirar al abrir la página. Rellena el aeropuerto y la pista de TAKEOFF
+(origen) y LANDING (destino). Al abrir la página solo se aplica un OFP nuevo, para
+no pisar cambios. El OFP se comparte con la otra tablet, que no necesita usuario
+ni internet para verlo; el usuario se guarda solo en la tablet donde se escribe.
+
+**SIMBRIEF VS X-PLANE** compara tipo de avión, OEW, payload, ZFW, combustible y
+peso en rampa. Avisa si el tipo no coincide, si la carga difiere más de 100 kg de
+la que está en uso o si falta combustible en el aeropuerto de salida. El OEW bueno
+es el de X-Plane; el de SimBrief es el de su airframe, y esa diferencia se enseña
+pero no se marca.
+
+**RECORDED FLIGHTS** dice lo que gastaron los vuelos grabados de ese avión (ver
+abajo) y lo compara con el TRIP FUEL de SimBrief. Sale en ámbar si gastan más de
+un 10 % más.
 
 ## Página FMS
 
@@ -108,9 +116,12 @@ SEL TEMP en Boeing, TEMP SELECT en el resto); con empuje completo no sale.
 
 LW = ZFW + LANDING FUEL, que se estima así:
 
-- **En tierra**: FOB − rodaje − TRIP FUEL. TRIP FUEL sale del OFP o se escribe.
-  A menos de 5 NM del aeropuerto elegido se usa el FOB, porque ya ha llegado.
-- **Subiendo**: FOB − lo que falta por gastar del TRIP FUEL desde el despegue.
+- **En tierra**: FOB − rodaje − combustible de la ruta. Manda el TRIP FUEL
+  escrito a mano, si MANUAL está en uso; si no, lo que gastó este avión en sus
+  vuelos grabados; y si no hay ninguno, el TRIP FUEL de SimBrief. Debajo de los
+  pesos pone de dónde sale. A menos de 5 NM del aeropuerto elegido se usa el FOB,
+  porque ya ha llegado.
+- **Subiendo**: FOB − lo que falta por gastar de ese combustible desde el despegue.
 - **Desde el crucero**: FOB − consumo medido × distancia que queda. El consumo se
   mide en kg por NM, por lo que baja el combustible en crucero nivelado (mínimo
   5 NM, media de 40), así que vale para cualquier avión. No se mide por hora
@@ -118,7 +129,10 @@ LW = ZFW + LANDING FUEL, que se estima así:
 - **Distancia que queda**: la ruta del OFP menos lo volado desde el despegue, que
   cuenta el plugin, y nunca menos que la línea recta. Sin OFP de ese destino,
   línea recta más un 10 %.
-- **Descenso y llegada**: desde el crucero se supone una llegada normal: el
+- **Descenso y llegada, con vuelos grabados**: desde el crucero se cuenta lo que
+  gastaron las llegadas anteriores de este avión. Bajando, va dejando paso a lo que
+  gasta este vuelo según se acerca a la pista.
+- **Descenso y llegada, sin vuelos grabados**: se supone una llegada normal: el
   descenso (3,5 NM por cada 1000 ft) al 25 % del consumo de crucero, y las
   últimas 20 NM a 150 kt con el consumo por hora del crucero. Ya bajando, la
   parte anterior a esas 20 NM se cuenta con lo que se ha gastado de verdad en
@@ -130,13 +144,28 @@ LW = ZFW + LANDING FUEL, que se estima así:
     crucero hasta la pista va de 175 a 35 kg menos.
   - 24/12/2026, descenso 50 NM antes de lo necesario y las últimas 55 NM a
     150 kt, tocó con 1910 kg: 650 kg de más en crucero, 300-460 en el descenso
-    y unos 100 en las últimas 25 NM. En crucero no hay forma de saber que la
-    llegada va a ser así.
+    y unos 100 en las últimas 25 NM. Los 150 kt los puso el FMS, así que es la
+    llegada normal de ese avión en automático.
+  - Aprendiendo de ese vuelo, el mismo vuelo sale con 30-120 kg de más hasta el
+    final del crucero y 180-350 bajando. El del 23, que llevaba acelerado el
+    descenso, saldría unos 800 kg por debajo: esas llegadas gastan mucho menos.
 - Avisa si con esas cifras no llega el combustible.
 - **Registro de vuelo**: el plugin guarda cada vuelo en
   `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
-  (posición, altitud, velocidades, combustible, peso, flaps y tren), desde el rodaje hasta un
-  minuto después de parar. Parado con los motores en marcha también cuenta. Sirve para comprobar estas estimaciones.
+  (posición, altitud, velocidades, combustible, peso, flaps y tren), desde el
+  rodaje hasta un minuto después de parar. Parado con los motores en marcha
+  también cuenta.
+
+### Aprender de los vuelos grabados
+
+`web/flights.js` lee los CSV del avión cargado (`GET /api/flights?aircraft=E195` y
+`GET /api/flight?name=…`) y saca la subida, el consumo de crucero y lo que quedaba
+por gastar a cada 5 NM de la pista. Hace la media de los 5 últimos vuelos
+completos. No cuentan los que tienen acelerado el descenso, porque el piloto
+automático no vuela igual la llegada, ni los de menos de 50 NM, los que repostan
+en vuelo o en los que se mueve el avión a otro sitio.
+
+### Clima en vuelo
 
 En vuelo, el clima «del simulador» es el que hay donde está el avión, no el del
 destino: para el aterrizaje conviene escribir el del ATIS.
@@ -165,8 +194,7 @@ destino: para el aterrizaje conviene escribir el del ATIS.
   flaps intermedios, sin contrastar con ningún avión. Nunca menos que VREF. En aterrizaje también sale la VFS, al LW.
 - **QNH en inHg**: en TAKEOFF y LANDING va sin punto (2992); 29.92 también vale.
 - **CG (% MAC)** en despegue: se lee de X-Plane 12 (`cg_offset_z_mac`). Si se
-  escribe a mano deja de seguirlo hasta vaciar la casilla o pulsar «Get sim
-  weights». Un CG adelantado sube un poco las velocidades
+  escribe a mano deja de seguirlo hasta vaciar la casilla. Un CG adelantado sube un poco las velocidades
   (~1 % cada 10 % MAC respecto al 25 %). En Airbus da el THS (unos 2,5° UP con
   el CG al 17 % y 0 hacia el 31 %) y en el 737 las unidades de STAB TRIM (unas
   7,5 al 10 % y 3 al 30 %). Son aproximaciones lineales, no las tablas del
@@ -174,8 +202,8 @@ destino: para el aterrizaje conviene escribir el del ATIS.
 
 ## Varias tablets (comandante y copiloto)
 
-Lo que se escribe en Despegue y Aterrizaje (aeropuerto, pista, estado, viento,
-temperatura, QNH, pesos, flaps, empuje, frenada) se comparte entre todas las
+Lo que se escribe en DISPATCH, TAKEOFF y LANDING (carga, combustible, cuál está en
+uso, OFP, aeropuerto, pista, viento, flaps, empuje…) se comparte entre todas las
 tablets conectadas: al cambiar algo en una, la otra se pone igual en menos de
 un segundo. Cada tablet manda sus cambios al plugin por el WebSocket; el plugin
 guarda el último de cada pantalla y lo reenvía a todas, también a las que se
@@ -188,13 +216,13 @@ no borrar los de la otra. Un OFP aplicado en una tablet cuenta como aplicado en
 todas: la segunda no lo vuelve a aplicar encima de lo que se haya cambiado.
 
 La pestaña que tiene abierta cada tablet no se comparte: el comandante puede
-estar en Despegue y el copiloto en En vivo.
+estar en TAKEOFF y el copiloto en LIVE.
 
 ## Tablet en vertical
 
-Las cuatro pestañas caben sin desplazarse en una tablet de 10" con la barra de
+Las cinco pestañas caben sin desplazarse en una tablet de 10" con la barra de
 Chrome a la vista (comprobado a 753 × 964 y 1129 × 588 px). En apaisado hay tres
-columnas: OFP y pista, carga y pesos, y resultados. Por debajo de 1000 px de
+columnas: pista y clima, pesos y configuración, y resultados. Por debajo de 1000 px de
 ancho (tablet en vertical) los datos van en dos columnas y los resultados debajo.
 En un móvil va todo en una columna, con desplazamiento.
 
@@ -204,6 +232,7 @@ En un móvil va todo en una columna, con desplazamiento.
 node tools/mock-server.mjs           # A330 parado en LEMD
 node tools/mock-server.mjs --vuelo   # C172 volando, como en la fase 0
 node tools/test-perf.mjs             # pruebas del cálculo
+node tools/test-two-tablets.mjs      # dos tablets a la vez (necesita Playwright)
 ```
 
 El servidor de pruebas conoce LEMD, LEBL y LEPA, y también reparte los datos
@@ -226,3 +255,7 @@ entre varias pestañas del navegador como el plugin.
 - Tablas reales de compensador para más familias (777/787, E-Jets).
 - Enviar los datos al FMS/MCDU, avión por avión, cuando sepamos cómo. De momento
   los teclea el piloto.
+- Pestaña **MAP** para seguir el avión en el mapa de Little Navmap, usando el
+  servidor web que trae (puerto 8965 por defecto) en el PC de X-Plane. Haría falta
+  tener abierto Little Navmap, con su plugin Little Xpconnect. Falta probar si su
+  página se deja abrir dentro de la nuestra.
