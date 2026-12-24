@@ -63,8 +63,7 @@ colores distintos y no se mezclan:
 
 - **SIMBRIEF · READ ONLY** (azul): PAX, CARGO, PAYLOAD, BLOCK FUEL, TRIP FUEL y
   pesos previstos del OFP. No se pueden cambiar.
-- **MANUAL ENTRY** (naranja): PAX, CARGO, FUEL TO LOAD y TRIP FUEL. «Copy from
-  SimBrief» copia PAX, CARGO y FUEL TO LOAD del OFP para cambiar solo alguno.
+- **MANUAL ENTRY** (naranja): PAX, CARGO, FUEL TO LOAD y TRIP FUEL.
   TRIP FUEL vacío (AUTO) deja que lo calcule la EFB.
 
 Solo uno está en uso, y lo dice arriba (IN USE / NOT IN USE). Se elige con «USE
@@ -103,7 +102,8 @@ un 10 % más.
 ## Página FMS
 
 Reúne lo que hay que teclear en el FMS, en orden: ruta (del OFP), pesos,
-despegue y aproximación. Los títulos son los de cada familia (INIT A/B y PERF en
+despegue y aproximación, cada apartado con su color de fondo: ruta en azul, pesos
+en violeta, despegue en verde y aproximación en rojo. Los títulos son los de cada familia (INIT A/B y PERF en
 Airbus, PERF INIT y TAKEOFF REF en Boeing…) y pueden variar según el avión.
 Airbus y Boeing llevan los pesos en miles. Al tocar una línea se marca como
 tecleada; si después cambia (más de 100 kg en los pesos), sale CHANGED. Las
@@ -227,9 +227,9 @@ escribe. Comprobado a 753 × 964 y 1129 × 588 px (tablet de 10" con la barra de
 Chrome a la vista) y a 753 × 1110 y 1129 × 740 px (pantalla completa).
 
 En apaisado hay tres columnas: pista y clima, pesos y configuración, y
-resultados. Por debajo de 1000 px de ancho (tablet en vertical) los datos van en
-dos columnas y los resultados debajo. En un móvil va todo en una columna, con
-desplazamiento.
+resultados. Por debajo de 1000 px de ancho (tablet en vertical) el encabezado va
+en dos filas, con las pestañas a todo lo ancho, los datos en dos columnas y los
+resultados debajo. En un móvil va todo en una columna, con desplazamiento.
 
 Con dos dedos se amplía la pestaña hasta cuatro veces, también a pantalla
 completa, y con uno se mueve. La cabecera no se amplía, así que las pestañas
