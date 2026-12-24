@@ -122,7 +122,7 @@ function bench() {
     }
     const page = await ctx.newPage();
     const FUEL = ['trip', 'block'];
-    const go = (name) => page.click(`[data-view="${name}"]`);
+    const go = (name) => page.click(`.tabs [data-view="${name}"]`);
     // Cada campo está en su pestaña: el combustible, en DISPATCH.
     const field = async (name) => {
       const tab = FUEL.includes(name) ? 'dispatch' : view;

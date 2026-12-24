@@ -92,15 +92,126 @@
 
   // --- Pestañas --------------------------------------------------------------
 
+  let zoom = 1;  // ampliación con dos dedos
   const tabs = document.querySelectorAll('.tabs [data-view]');
   function showView(name) {
     for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.view === name));
     document.body.dataset.view = name;
+    resetZoom();
     for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== `view-${name}`;
     try { localStorage.setItem('efb.view', name); } catch {}
     renderFms();
+    fitView();
   }
   for (const t of tabs) t.addEventListener('click', () => showView(t.dataset.view));
+
+  // Agranda la letra de la pestaña abierta (--k en style.css) hasta llenar la
+  // pantalla sin desplazarse ni cortar nada. En un móvil no: ahí se desplaza.
+  const MAX_K = { live: 2.4 };
+  const phone = window.matchMedia('(max-width: 600px)');
+  let fitted = null;  // { view, height, cut, w, h } de la última vez
+  const openView = () => document.querySelector('.view:not([hidden])');
+  const contentHeight = (view) => Math.max(0, ...[...view.children].map((el) => el.getBoundingClientRect().bottom + scrollY));
+  const isCut = (view) => [...view.querySelectorAll('label, button, output, fieldset, .tile, .tile p, .speed, .facts, .state, .fms-row, .results')]
+    .some((el) => el.scrollWidth > el.clientWidth + 1) ||
+    [...view.querySelectorAll('.cmp')].some((t) => t.offsetWidth > t.parentElement.clientWidth - 20);
+  function fitView() {
+    const view = openView();
+    if (!view || zoom > 1) return;
+    const set = (k) => view.style.setProperty('--k', k.toFixed(3));
+    const doc = document.documentElement;
+    const fits = () => doc.scrollHeight <= innerHeight && doc.scrollWidth <= innerWidth && !isCut(view);
+    // Mitades sucesivas: 7 pasos dejan menos de un 1 % sin aprovechar.
+    const largest = (tall) => {
+      view.classList.toggle('tall', tall);
+      let lo = 1, hi = MAX_K[document.body.dataset.view] || 1.8;
+      for (let i = 0; i < 7; i++) {
+        const k = (lo + hi) / 2;
+        set(k);
+        if (fits()) lo = k; else hi = k;
+      }
+      return lo;
+    };
+    const tall = phone.matches ? 1 : largest(true), wide = phone.matches ? 1 : largest(false);
+    view.classList.toggle('tall', tall > wide);
+    set(Math.max(tall, wide));
+    fitted = { view, height: contentHeight(view), cut: isCut(view), w: innerWidth, h: innerHeight };
+  }
+  // Solo se repite si cambia lo que ocupa (un aviso más) o la pantalla, y nunca
+  // mientras se escribe: el teclado de la tablet encoge la pantalla.
+  let lastKey = -Infinity;
+  for (const ev of ['input', 'focusin']) document.addEventListener(ev, () => { lastKey = performance.now(); });
+  setInterval(() => {
+    const view = openView();
+    if (!view || !fitted) return;
+    const turned = innerWidth !== fitted.w;
+    const typing = document.activeElement?.tagName === 'INPUT' &&
+      (innerHeight < fitted.h - 120 || performance.now() - lastKey < 2000);
+    if (typing && !turned) return;
+    const resized = turned || innerHeight !== fitted.h;
+    if (resized) resetZoom();
+    if (zoom > 1) return;
+    if (resized || Math.abs(contentHeight(view) - fitted.height) > 6 || (!fitted.cut && isCut(view))) fitView();
+  }, 400);
+
+  // --- Ampliar con dos dedos ---------------------------------------------------
+  // Lo hacemos aquí y no el navegador para que vaya igual a pantalla completa y
+  // las pestañas sigan a mano. Con un dedo se mueve la página ampliada.
+
+  const stage = $('stage'), zoomReset = $('zoom-reset');
+  const MAX_ZOOM = 4;
+  let pinch = null;  // { dist, zoom, x, y }: x, y es el punto de la página entre los dedos
+  const zoomed = () => document.body.classList.contains('zoomed');
+  function setZoom(z) {
+    const view = openView();
+    if (!zoomed()) {
+      stage.style.height = `${innerHeight - stage.getBoundingClientRect().top - scrollY}px`;
+      document.body.classList.add('zoomed');
+      scrollTo(0, 0);
+    }
+    zoom = z;
+    view.style.transform = `scale(${z})`;
+    zoomReset.hidden = false;
+    zoomReset.textContent = `${Math.round(z * 100)} % ✕`;
+  }
+  function resetZoom() {
+    if (!zoomed()) return;
+    const top = stage.scrollTop / zoom;
+    zoom = 1;
+    pinch = null;
+    for (const v of document.querySelectorAll('.view')) v.style.transform = '';
+    document.body.classList.remove('zoomed');
+    stage.style.height = '';
+    zoomReset.hidden = true;
+    scrollTo(0, top);  // en un móvil, la página sigue por donde estaba
+  }
+  zoomReset.addEventListener('click', resetZoom);
+  const fingers = ([a, b]) => ({
+    dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+  });
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) { pinch = null; return; }
+    const f = fingers(e.touches);
+    const r = openView().getBoundingClientRect();
+    pinch = { dist: f.dist, zoom, x: (f.x - r.left) / zoom, y: (f.y - r.top) / zoom };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    if (e.cancelable) e.preventDefault();
+    const f = fingers(e.touches);
+    const z = Math.min(MAX_ZOOM, Math.max(1, pinch.zoom * f.dist / pinch.dist));
+    if (z === 1 && !zoomed()) return;
+    setZoom(z);
+    // El punto que se agarró sigue entre los dedos.
+    const r = openView().getBoundingClientRect();
+    stage.scrollLeft += r.left + pinch.x * z - f.x;
+    stage.scrollTop += r.top + pinch.y * z - f.y;
+  }, { passive: false });
+  for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, () => {
+    pinch = null;
+    if (zoom < 1.08) resetZoom();
+  });
 
   // --- Despegue y aterrizaje -------------------------------------------------
 
@@ -322,7 +433,7 @@
       airport = found;
       f.icao.value = airport.icao;
       const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · ${fmt(airport.distanceNm)} NM away` : '';
-      out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)} ft${dist}`;
+      out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)}\u00a0ft${dist}`;
       const prev = store.get(saveKey(kind)).rwy;
       f.rwy.replaceChildren(...airport.runways.map((r) => new Option(
         `${r.name} · ${fmt(isTo ? r.toraM : r.ldaM)} m`, r.name)));
@@ -453,7 +564,7 @@
         [`DISPATCH LDR (×${inp.wet ? '1.92' : '1.67'})`, meters(r.dispatchM)],
         ['LDA', meters(r.availableM)],
       ];
-      facts.push(['WIND', `${wind}, XW ${fmt(Math.abs(r.crossKt))} kt`]);
+      facts.push(['WIND', `${wind.replace(' kt', '')} / XW ${fmt(Math.abs(r.crossKt))} kt`]);
       facts.push(['PRESS ALT', `${fmt(r.pressureAltFt)} ft`]);
       factsEl.replaceChildren(...facts.flatMap(([k, v]) => {
         const dt = document.createElement('dt'); dt.textContent = k;
@@ -797,6 +908,7 @@
   // --- FMS ---------------------------------------------------------------------
   // Lo que el piloto teclea en el FMS, en orden. Al tocar una línea se marca
   // como tecleada; si el valor cambia después, sale en ámbar.
+  const narrow = window.matchMedia('(max-width: 1000px)');
   let marks = {};
   let fmsHtml = '';
   function renderFms() {
@@ -812,9 +924,12 @@
           `<span class="k">${esc(r.label)}</span><span class="v">${esc(r.value)}<small>${esc(r.unit)}</small></span>` +
           `<span class="m">${state === 'done' ? '✓' : state === 'changed' ? 'CHANGED' : ''}</span></button>`;
       }).join('')}</section>`;
-    // Columnas: ruta y pesos, despegue, aproximación.
+    // Tres columnas en apaisado y dos en vertical, repartidas para que ocupen
+    // parecido y la letra pueda ser más grande.
     const col = (...ids) => `<div class="fms-col">${list.filter((s) => ids.includes(s.id)).map(page).join('')}</div>`;
-    const html = col('route', 'perf') + col('to') + col('ldg');
+    const html = narrow.matches
+      ? col('route', 'ldg') + col('perf', 'to')
+      : col('route', 'perf') + col('to') + col('ldg');
     if (html === fmsHtml) return;
     fmsHtml = html;
     $('fms').innerHTML = html;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
   <header>
@@ -28,6 +28,9 @@
     <button id="fullscreen" title="Full screen" aria-label="Full screen">⛶</button>
   </header>
 
+  <!-- Al ampliar con dos dedos, las pestañas se mueven dentro de esta caja y la
+       cabecera se queda quieta. -->
+  <div id="stage">
   <main id="view-live" class="view grid">
     <section class="tile"><h2>IAS</h2><p><span id="ias">—</span><small>kt</small></p></section>
     <section class="tile"><h2>ALT</h2><p><span id="alt">—</span><small>ft</small></p><p class="sub" id="alt-baro"></p></section>
@@ -35,9 +38,9 @@
     <section class="tile"><h2>HDG</h2><p><span id="hdg">—</span><small>°M</small></p></section>
     <section class="tile"><h2>V/S</h2><p><span id="vs">—</span><small>fpm</small></p></section>
     <section class="tile"><h2>GS</h2><p><span id="gs">—</span><small>kt</small></p></section>
-    <section class="tile"><h2>GW</h2><p><span id="weight">—</span><small data-unit="w">kg</small></p></section>
+    <section class="tile half"><h2>GW</h2><p><span id="weight">—</span><small data-unit="w">kg</small></p></section>
     <section class="tile wide"><h2>POSITION</h2><p class="pos"><span id="pos">—</span></p></section>
-    <section class="tile"><h2>PHASE</h2><p class="phase"><span id="ground">—</span></p></section>
+    <section class="tile half"><h2>PHASE</h2><p class="phase"><span id="ground">—</span></p></section>
   </main>
 
   <!-- Carga y combustible: SimBrief y a mano van separados y solo uno está en
@@ -51,7 +54,7 @@
             <legend>SimBrief · read only</legend>
             <p class="state" data-out="sb-state"></p>
             <div class="row">
-              <label>SimBrief user or pilot ID<input name="sbuser" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+              <label>SimBrief user / ID<input name="sbuser" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
               <button type="button" data-action="ofp">Load OFP</button>
             </div>
             <p class="hint" data-out="ofp-info"></p>
@@ -126,7 +129,7 @@
 
           <fieldset>
             <legend>Weather</legend>
-            <div class="row">
+            <div class="row pairs">
               <label>Wind (°T)<input name="windDir" type="number" inputmode="numeric" min="0" max="360"></label>
               <label>Wind (kt)<input name="windKt" type="number" inputmode="numeric" min="0" max="99"></label>
               <label>OAT (°C)<input name="oat" type="number" inputmode="numeric" min="-60" max="60"></label>
@@ -141,7 +144,7 @@
 
         <div class="col">
           <fieldset>
-            <legend>Weights · from the aircraft</legend>
+            <legend>Aircraft weights</legend>
             <div class="row">
               <label><span>ZFW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="zfw">—</output></label>
               <label><span><span data-out="fuel-label">FOB</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="fuel">—</output></label>
@@ -188,12 +191,14 @@
     </div>
     <div id="fms" class="fms"></div>
   </main>
+  </div>
+  <button type="button" id="zoom-reset" title="Back to normal size" hidden></button>
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=26"></script>
-  <script src="flights.js?v=26"></script>
-  <script src="fms.js?v=26"></script>
-  <script src="app.js?v=26"></script>
+  <script src="perf.js?v=27"></script>
+  <script src="flights.js?v=27"></script>
+  <script src="fms.js?v=27"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>
