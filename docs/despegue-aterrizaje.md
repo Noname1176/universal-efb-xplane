@@ -167,7 +167,8 @@ conectan después.
 Cada cambio del piloto lleva su hora. Al conectarse una tablet, reiniciarse
 X-Plane o volver el wifi, se quedan en todas los datos que un piloto haya tocado
 más tarde. Una tablet en la que no se ha escrito nada no manda los suyos, para
-no borrar los de la otra.
+no borrar los de la otra. Un OFP aplicado en una tablet cuenta como aplicado en
+todas: la segunda no lo vuelve a aplicar encima de lo que se haya cambiado.
 
 La pestaña que tiene abierta cada tablet no se comparte: el comandante puede
 estar en Despegue y el copiloto en En vivo.

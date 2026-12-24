@@ -188,6 +188,7 @@
       v.followWx = follow.wx;
       v.followCg = follow.cg;
       v.editedAt = editedAt;
+      v.ofp = appliedOfp.get();
       return v;
     }
 
@@ -216,6 +217,7 @@
       // Lo de esta tablet es más reciente: se manda en vez de perderlo.
       if (editTime(data) < editedAt) { publishNow(); return; }
       editedAt = editTime(data);
+      if (data.ofp) appliedOfp.set(data.ofp);
       const icaoChanged = (data.icao || '') !== (airport?.icao || f.icao.value);
       for (const k of FIELDS) {
         if (data[k] === undefined || !f[k]) continue;
@@ -302,8 +304,10 @@
       f.thrust.value = opts.some((o) => o.value === want) ? want : opts[0].value;
     }
 
+    let loadSeq = 0;
     async function loadAirport(icao, publish = true) {
       clearTimeout(retryTimer);
+      const seq = ++loadSeq;
       const q = icao ? `?icao=${encodeURIComponent(icao)}` : '';
       out('airport').textContent = 'Searching…';
       let res;
@@ -313,6 +317,7 @@
         out('airport').textContent = 'No connection to the simulator.';
         return;
       }
+      if (seq !== loadSeq) return;  // mientras tanto se ha pedido otro
       if (res.status === 503) {
         out('airport').textContent = 'X-Plane is loading airports, one moment…';
         retryTimer = setTimeout(() => loadAirport(icao, publish), 2000);
@@ -325,7 +330,9 @@
         compute();
         return;
       }
-      airport = await res.json();
+      const found = await res.json();
+      if (seq !== loadSeq) return;
+      airport = found;
       f.icao.value = airport.icao;
       const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · ${fmt(airport.distanceNm)} NM away` : '';
       out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)} ft${dist}`;
@@ -441,11 +448,11 @@
       else f.pax.value = toUi('pax', o.pax);
       if (icao) {
         f.icao.value = icao;
+        f.rwy.replaceChildren();  // sin lista, collect conserva la pista del OFP
         store.set(saveKey, { ...collect(), rwy });
-        loadAirport(icao, true);
-      } else {
-        save(true);
+        loadAirport(icao, false);
       }
+      save(true);  // ya, sin esperar al aeropuerto: X-Plane puede estar cargándolos
     }
 
     // --- Cargar el avión ---
@@ -750,6 +757,12 @@
   // Solo hace falta el usuario o el ID de SimBrief; se guarda en la tablet.
   const SB_USER = 'efb.simbrief.user';
   const SB_APPLIED = 'efb.simbrief.applied';
+  // Último OFP aplicado. Va con los datos compartidos: si no, la segunda tablet
+  // lo aplicaría otra vez encima de lo que el piloto ya ha cambiado.
+  const appliedOfp = {
+    get() { try { return localStorage.getItem(SB_APPLIED) || ''; } catch { return ''; } },
+    set(id) { try { localStorage.setItem(SB_APPLIED, id); } catch {} },
+  };
   const sb = { ofp: null, status: '' };
   const str = (v) => (typeof v === 'string' ? v : '');
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -792,12 +805,10 @@
     try {
       const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${q}&json=1`, { cache: 'no-store' });
       const o = parseOfp(await res.json());
-      let last = '';
-      try { last = localStorage.getItem(SB_APPLIED) || ''; } catch {}
-      if (apply === undefined) apply = o.id !== last;
+      if (apply === undefined) apply = o.id !== appliedOfp.get();
       sb.ofp = o;
       sb.status = '';
-      if (apply) { try { localStorage.setItem(SB_APPLIED, o.id); } catch {} }
+      if (apply) appliedOfp.set(o.id);
       panels.forEach((p) => p.onOfp(o, apply));
     } catch (err) {
       sb.status = `SimBrief: ${err.message === 'Failed to fetch' ? 'no internet connection on this tablet' : err.message}.`;
