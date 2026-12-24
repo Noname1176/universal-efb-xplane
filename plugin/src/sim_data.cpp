@@ -65,7 +65,7 @@ double read(const Ref &r, double fallback = kNaN) {
 
 struct Refs {
     Ref sim_time, lat, lon, elevation, alt_ind, baro_set, ias, gs, hdg_mag, hdg_true, vs,
-        weight, fuel, payload, cg_mac, on_ground;
+        weight, fuel, payload, cg_mac, on_ground, flaps, gear;
     XPLMDataRef icao = nullptr;
     // Weather
     Ref oat, qnh, wind_x, wind_z, wind_dir, wind_speed;
@@ -250,6 +250,9 @@ void sim_data_init() {
     g_refs.payload = find_ref("sim/flightmodel/weight/m_fixed");
     g_refs.cg_mac = find_ref("sim/flightmodel2/misc/cg_offset_z_mac");  // X-Plane 12
     g_refs.on_ground = find_ref("sim/flightmodel/failures/onground_any");
+    g_refs.flaps = find_ref({{"sim/flightmodel2/controls/flap1_deploy_ratio", 1.0},
+                             {"sim/flightmodel/controls/flaprat", 1.0}});
+    g_refs.gear = find_ref("sim/flightmodel2/gear/deploy_ratio");
 
     // Weather. X-Plane 12 names first, then the X-Plane 11 ones.
     g_refs.oat = find_ref({{"sim/weather/aircraft/temperature_ambient_deg_c", 1.0},
@@ -305,6 +308,8 @@ void sim_data_update() {
     s.cg_mac_pct = read(g_refs.cg_mac);
     if (!(s.cg_mac_pct > 0.0 && s.cg_mac_pct < 60.0)) s.cg_mac_pct = kNaN;
     s.on_ground = read(g_refs.on_ground, 0.0) != 0.0;
+    s.flaps = read(g_refs.flaps);
+    s.gear = read(g_refs.gear);
 
     s.oat_c = read(g_refs.oat);
     s.qnh_hpa = read(g_refs.qnh);

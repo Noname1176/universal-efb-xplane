@@ -170,8 +170,17 @@ test('combustible al aterrizar', () => {
     assert.equal(r.source, 'measured');
     assert.ok(Math.abs(r.kg - want) < 150, `${r.kg} / ${want}`);
   };
-  near({ fuelKg: 3498, elevFt: 29735, distNm: 175, flownNm: 106, cruise: { kgNm: 4.33, gsKt: 440 } }, 2820);
-  near({ fuelKg: 3034, elevFt: 15609, distNm: 36, flownNm: 261, cruise: { kgNm: 4.32, gsKt: 440 } }, 2820);
+  near({ fuelKg: 3498, elevFt: 29735, distNm: 175, flownNm: 106, cruise: { kgNm: 4.33, gsKt: 440, elevFt: 29700, nowKgNm: 4.3 } }, 2820);
+  near({ fuelKg: 3034, elevFt: 15609, distNm: 36, flownNm: 261, cruise: { kgNm: 4.32, gsKt: 440, elevFt: 29700, nowKgNm: 0.4 } }, 2820);
+  // El del 24/12/2026: llegada larga, a 150 kt y casi nivelada desde 55 NM. Tocó
+  // con 1910 kg. En crucero no se puede saber, pero bajando se tiene que acercar.
+  const long = (q, cruise) => P.landingFuel({ ...ofp, onGround: false, takeoffFuelKg: 4575, ...q,
+    cruise: { kgNm: 4.78, gsKt: 390, elevFt: 25600, ...cruise } }).kg;
+  assert.ok(long({ fuelKg: 3043, elevFt: 25501, distNm: 77, flownNm: 199 }, { nowKgNm: 4.8 }) > 2500);
+  assert.ok(long({ fuelKg: 2873, elevFt: 15269, distNm: 42, flownNm: 244 }, { nowKgNm: 7.1 }) < 2300);
+  assert.ok(long({ fuelKg: 2318, elevFt: 3168, distNm: 23, flownNm: 320 }, { nowKgNm: 13.5 }) < 2060);
+  // Alto y casi encima del aeropuerto: falta lo que cuesta bajar.
+  assert.ok(long({ fuelKg: 2873, elevFt: 15269, distNm: 6, flownNm: 330 }, { nowKgNm: 1 }) < 2873 - 200);
   // Subiendo, aún sin medir: lo que queda del TRIP FUEL, no una parte por distancia.
   const climb = P.landingFuel({ ...air, fuelKg: 4090, elevFt: 16718, distNm: 250, flownNm: 20, cruise: null });
   assert.equal(climb.source, 'plan');
@@ -179,8 +188,8 @@ test('combustible al aterrizar', () => {
   // Sin OFP ni TRIP FUEL también vale en cuanto hay medida.
   const free = { onGround: false, fuelKg: 3498, elevFt: 29735, distNm: 175, tripKg: NaN };
   assert.equal(P.landingFuel({ ...free, cruise: null }).source, 'none');
-  assert.ok(Math.abs(P.landingFuel({ ...free, cruise: { kgNm: 4.33, gsKt: 440 } }).kg - 2820) < 150);
-  assert.ok(P.landingFuel({ ...free, fuelKg: 300, cruise: { kgNm: 4.33, gsKt: 440 } }).short);
+  assert.ok(Math.abs(P.landingFuel({ ...free, cruise: { kgNm: 4.33, gsKt: 440, elevFt: 29700 } }).kg - 2820) < 150);
+  assert.ok(P.landingFuel({ ...free, fuelKg: 300, cruise: { kgNm: 4.33, gsKt: 440, elevFt: 29700 } }).short);
   assert.ok(Math.abs(P.distanceNm(40.4936, -3.5668, 41.2971, 2.0785) - 260) < 5);
 });
 
@@ -212,8 +221,9 @@ test('medidor de consumo: kg por NM en crucero, también con el tiempo acelerado
   near(4.3);
   run(400, 0, { paused: true });
   run(300, 2, { vs: -1800 });           // el descenso y la aproximación no cuentan
-  run(120, 9, { gs: 200 });
+  run(200, 9, { gs: 200 });
   near(4.3);
+  assert.ok(Math.abs(b.cruise().nowKgNm - 9) < 0.1, String(b.cruise().nowKgNm));
   fuel += 1000; run(10, 0);             // repostaje
   assert.equal(b.cruise(), null);
 });

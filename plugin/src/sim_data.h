@@ -36,6 +36,8 @@ struct SimSnapshot {
     double payload_kg = 0.0;      // m_fixed: people, cargo
     double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
+    double flaps = 0.0;           // deployed, 0 to 1. NaN when unknown
+    double gear = 0.0;            // nose gear deployed, 0 to 1. NaN when unknown
 
     // Since the last takeoff. NaN on the ground before it, or when the sim was
     // started or moved in flight.

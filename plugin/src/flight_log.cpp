@@ -40,6 +40,8 @@ std::string row(const SimSnapshot &s) {
     num(s.fuel_kg, 1);
     num(s.weight_kg, 0);
     num(s.on_ground ? 1 : 0, 0);
+    num(s.flaps, 2);
+    num(s.gear, 1);
     return out + "\n";
 }
 
@@ -56,7 +58,7 @@ void open_file(const SimSnapshot &s) {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) type += c;
     }
     g_file.open(folder / ("flight_" + std::string(stamp) + "_" + type + ".csv"), std::ios::trunc);
-    g_file << "time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground\n";
+    g_file << "time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground,flaps,gear\n";
     for (const auto &r : g_taxi) g_file << r;
     g_taxi.clear();
 }
