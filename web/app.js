@@ -161,6 +161,13 @@
     // Peso y clima siguen al simulador hasta que el usuario los cambia a mano;
     // los botones «Peso actual» y «Leer clima del simulador» vuelven a enlazarlos.
     const follow = { weight: saved.followWeight ?? true, wx: saved.followWx ?? true, cg: saved.followCg ?? true };
+    // Cuándo tocó un piloto unos datos por última vez, en cualquier tablet; 0 si
+    // solo los ha rellenado la página. Entre dos tablets se quedan los más
+    // recientes, así que una sin tocar no borra los de la otra. Hasta la b32 no
+    // se guardaba la hora: 1 si hay algo que solo puede haber puesto el piloto.
+    const editTime = (d) => d.editedAt ?? Number(!!(d.trip || d.block ||
+      [d.followWeight, d.followWx, d.followCg].includes(false)));
+    let editedAt = editTime(saved);
 
     const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'empty', 'pax', 'cargo', 'fuel', 'trip', 'block', 'cg', 'flaps', 'thrust', 'brake'];
 
@@ -180,6 +187,8 @@
       v.followWeight = follow.weight;
       v.followWx = follow.wx;
       v.followCg = follow.cg;
+      v.editedAt = editedAt;
+      v.ofp = appliedOfp.get();
       return v;
     }
 
@@ -187,6 +196,8 @@
     // al plugin para que la otra tablet se ponga igual.
     let publishTimer = null;
     function save(publish = false) {
+      // Siempre después de lo último visto, aunque el reloj de la tablet atrase.
+      if (publish) editedAt = Math.max(Date.now(), editedAt + 1);
       store.set(saveKey, collect());
       if (publish) {
         clearTimeout(publishTimer);
@@ -203,6 +214,10 @@
     function applyRemote(data) {
       gotRemote = true;
       if (!data || typeof data !== 'object') return;
+      // Lo de esta tablet es más reciente: se manda en vez de perderlo.
+      if (editTime(data) < editedAt) { publishNow(); return; }
+      editedAt = editTime(data);
+      if (data.ofp) appliedOfp.set(data.ofp);
       const icaoChanged = (data.icao || '') !== (airport?.icao || f.icao.value);
       for (const k of FIELDS) {
         if (data[k] === undefined || !f[k]) continue;
@@ -214,7 +229,10 @@
       if (typeof data.followCg === 'boolean') follow.cg = data.followCg;
       showFollow();
       store.set(saveKey, { ...collect(), ...data });
-      if (icaoChanged && data.icao) loadAirport(data.icao, false);
+      if (icaoChanged && data.icao) {
+        f.rwy.replaceChildren();  // sin lista, collect conserva la pista recibida
+        loadAirport(data.icao, false);
+      }
       compute();
     }
 
@@ -286,8 +304,10 @@
       f.thrust.value = opts.some((o) => o.value === want) ? want : opts[0].value;
     }
 
+    let loadSeq = 0;
     async function loadAirport(icao, publish = true) {
       clearTimeout(retryTimer);
+      const seq = ++loadSeq;
       const q = icao ? `?icao=${encodeURIComponent(icao)}` : '';
       out('airport').textContent = 'Searching…';
       let res;
@@ -297,6 +317,7 @@
         out('airport').textContent = 'No connection to the simulator.';
         return;
       }
+      if (seq !== loadSeq) return;  // mientras tanto se ha pedido otro
       if (res.status === 503) {
         out('airport').textContent = 'X-Plane is loading airports, one moment…';
         retryTimer = setTimeout(() => loadAirport(icao, publish), 2000);
@@ -309,7 +330,9 @@
         compute();
         return;
       }
-      airport = await res.json();
+      const found = await res.json();
+      if (seq !== loadSeq) return;
+      airport = found;
       f.icao.value = airport.icao;
       const dist = Number.isFinite(airport.distanceNm) && airport.distanceNm > 1 ? ` · ${fmt(airport.distanceNm)} NM away` : '';
       out('airport').textContent = `${airport.name} · ${fmt(airport.elevFt)} ft${dist}`;
@@ -343,16 +366,16 @@
       }
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
       const r = P.landingFuel({
-        fuelKg: s.fuelKg, onGround: s.onGround, gsKt: s.gsKt,
+        fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
-        burnKgH: burn.kgPerHour(), tripKg: fromUi('trip'), taxiKg: o?.taxi,
-        tripNm: o?.gcNm, routeFactor: o?.gcNm > 0 ? Math.max(1, o.routeNm / o.gcNm) : undefined,
+        cruise: burn.cruise(), tripKg: fromUi('trip'), taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
+        flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
       });
       out('ldg-fuel').textContent = fmtW(r.kg);
       out('ldg-src').textContent = r.short ? 'NOT ENOUGH FUEL to reach this airport with these figures.' : {
         arrived: 'At this airport: using the fuel on board.',
         plan: 'Estimated from the trip fuel.',
-        measured: `Estimated from the measured burn, ${fmtW(burn.kgPerHour())} ${units.w}/h.`,
+        measured: `Estimated from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM.`,
         none: 'No estimate yet: enter TRIP FUEL or load the OFP. LW uses the fuel on board.',
       }[r.source];
       out('ldg-src').classList.toggle('bad', r.short);
@@ -425,11 +448,11 @@
       else f.pax.value = toUi('pax', o.pax);
       if (icao) {
         f.icao.value = icao;
+        f.rwy.replaceChildren();  // sin lista, collect conserva la pista del OFP
         store.set(saveKey, { ...collect(), rwy });
-        loadAirport(icao, true);
-      } else {
-        save(true);
+        loadAirport(icao, false);
       }
+      save(true);  // ya, sin esperar al aeropuerto: X-Plane puede estar cargándolos
     }
 
     // --- Cargar el avión ---
@@ -659,10 +682,11 @@
       },
       onRemote(msg) { if (msg.from !== clientId) applyRemote(msg.data); },
       // Al conectar: si el plugin no tenía datos de esta pantalla (recién
-      // arrancado), le damos los nuestros para que los reparta.
+      // arrancado), le damos los nuestros para que los reparta, si los ha
+      // tocado un piloto.
       onConnected() {
         gotRemote = false;
-        setTimeout(() => { if (!gotRemote) publishNow(); }, 1000);
+        setTimeout(() => { if (!gotRemote && editedAt) publishNow(); }, 1000);
       },
       onState(s) {
         if (!s.valid) return;
@@ -733,6 +757,12 @@
   // Solo hace falta el usuario o el ID de SimBrief; se guarda en la tablet.
   const SB_USER = 'efb.simbrief.user';
   const SB_APPLIED = 'efb.simbrief.applied';
+  // Último OFP aplicado. Va con los datos compartidos: si no, la segunda tablet
+  // lo aplicaría otra vez encima de lo que el piloto ya ha cambiado.
+  const appliedOfp = {
+    get() { try { return localStorage.getItem(SB_APPLIED) || ''; } catch { return ''; } },
+    set(id) { try { localStorage.setItem(SB_APPLIED, id); } catch {} },
+  };
   const sb = { ofp: null, status: '' };
   const str = (v) => (typeof v === 'string' ? v : '');
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -775,12 +805,10 @@
     try {
       const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${q}&json=1`, { cache: 'no-store' });
       const o = parseOfp(await res.json());
-      let last = '';
-      try { last = localStorage.getItem(SB_APPLIED) || ''; } catch {}
-      if (apply === undefined) apply = o.id !== last;
+      if (apply === undefined) apply = o.id !== appliedOfp.get();
       sb.ofp = o;
       sb.status = '';
-      if (apply) { try { localStorage.setItem(SB_APPLIED, o.id); } catch {} }
+      if (apply) appliedOfp.set(o.id);
       panels.forEach((p) => p.onOfp(o, apply));
     } catch (err) {
       sb.status = `SimBrief: ${err.message === 'Failed to fetch' ? 'no internet connection on this tablet' : err.message}.`;

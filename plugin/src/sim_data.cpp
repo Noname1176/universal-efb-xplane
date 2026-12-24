@@ -93,6 +93,41 @@ double wrap360(double deg) {
     return deg < 0 ? deg + 360.0 : deg;
 }
 
+// --- Distance flown ----------------------------------------------------------
+// Measured from positions, so it is right with accelerated time and does not
+// depend on a tablet being awake.
+
+double distance_nm(double lat1, double lon1, double lat2, double lon2) {
+    constexpr double r = kPi / 180.0;
+    const double a = std::pow(std::sin((lat2 - lat1) * r / 2), 2) +
+                     std::cos(lat1 * r) * std::cos(lat2 * r) * std::pow(std::sin((lon2 - lon1) * r / 2), 2);
+    return 2.0 * 3440.065 * std::asin(std::min(1.0, std::sqrt(a)));
+}
+
+void track_flight(SimSnapshot &s) {
+    constexpr double kJumpNm = 5.0;        // moved by the user, not flown
+    constexpr double kGroundSeconds = 10.0;  // shorter contacts are bounces
+    static double lat = kNaN, lon = kNaN, ground_since = kNaN;
+    static double flown = kNaN, takeoff_fuel = kNaN;
+
+    const double step = std::isfinite(lat) ? distance_nm(lat, lon, s.latitude_deg, s.longitude_deg) : 0.0;
+    lat = s.latitude_deg;
+    lon = s.longitude_deg;
+    if (step > kJumpNm) flown = takeoff_fuel = ground_since = kNaN;
+    if (s.on_ground) {
+        if (!std::isfinite(ground_since)) ground_since = s.sim_time_s;
+    } else {
+        if (s.sim_time_s - ground_since > kGroundSeconds) {  // false for NaN
+            flown = 0.0;
+            takeoff_fuel = s.fuel_kg;
+        }
+        ground_since = kNaN;
+        flown += step <= kJumpNm ? step : 0.0;
+    }
+    s.flown_nm = flown;
+    s.takeoff_fuel_kg = takeoff_fuel;
+}
+
 // --- Loading the aircraft ---------------------------------------------------
 // Web requests arrive on server threads but datarefs can only be written on
 // the main one: sim_load() leaves the request here, sim_data_update() carries
@@ -296,6 +331,7 @@ void sim_data_update() {
     s.acf.max_thrust_n = read(g_refs.tmax, 0.0);
     s.acf.max_power_w = read(g_refs.pmax, 0.0);
 
+    track_flight(s);
     load_step(s);
 
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -364,6 +400,8 @@ std::string to_json(const SimSnapshot &s) {
     num("cgMac", s.cg_mac_pct, 1);
     out += ",\"onGround\":";
     out += s.on_ground ? "true" : "false";
+    num("flownNm", s.flown_nm, 1);
+    num("takeoffFuelKg", s.takeoff_fuel_kg, 0);
     num("oatC", s.oat_c, 1);
     num("qnhHpa", s.qnh_hpa, 1);
     num("windDirTrue", s.wind_dir_true_deg, 0);

@@ -158,35 +158,64 @@ test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
 });
 
 test('combustible al aterrizar', () => {
-  const q = { fuelKg: 4880, onGround: true, gsKt: 0, distNm: 260, tripKg: 2124, taxiKg: 181, tripNm: 260 };
-  assert.equal(P.landingFuel(q).kg, 2575);
-  assert.equal(P.landingFuel({ ...q, distNm: 1 }).kg, 4880);          // ya ha llegado
-  assert.equal(P.landingFuel({ ...q, tripKg: NaN }).source, 'none');
-  const air = { ...q, onGround: false, gsKt: 400, distNm: 100, fuelKg: 3500, routeFactor: 1 };
-  assert.equal(P.landingFuel({ ...air, burnKgH: 2000 }).kg, 3000);
-  assert.equal(P.landingFuel(air).source, 'plan');                     // aún sin medir
-  assert.ok(P.landingFuel({ ...air, burnKgH: 2000, fuelKg: 100 }).short);
+  // El vuelo grabado el 23/12/2026: E195 LEMD-LEBL. Despegó con 4564 kg y tocó con 2820.
+  const ofp = { tripKg: 1989, taxiKg: 181, gcNm: 261, routeNm: 321 };
+  const ground = { ...ofp, fuelKg: 4652, onGround: true, elevFt: 1998, distNm: 261, cruise: null };
+  assert.equal(P.landingFuel(ground).kg, 2482);
+  assert.equal(P.landingFuel({ ...ground, distNm: 1 }).kg, 4652);      // ya ha llegado
+  assert.equal(P.landingFuel({ ...ground, tripKg: NaN }).source, 'none');
+  const air = { ...ofp, onGround: false, takeoffFuelKg: 4564 };
+  const near = (q, want) => {
+    const r = P.landingFuel({ ...air, ...q });
+    assert.equal(r.source, 'measured');
+    assert.ok(Math.abs(r.kg - want) < 150, `${r.kg} / ${want}`);
+  };
+  near({ fuelKg: 3498, elevFt: 29735, distNm: 175, flownNm: 106, cruise: { kgNm: 4.33, gsKt: 440 } }, 2820);
+  near({ fuelKg: 3034, elevFt: 15609, distNm: 36, flownNm: 261, cruise: { kgNm: 4.32, gsKt: 440 } }, 2820);
+  // Subiendo, aún sin medir: lo que queda del TRIP FUEL, no una parte por distancia.
+  const climb = P.landingFuel({ ...air, fuelKg: 4090, elevFt: 16718, distNm: 250, flownNm: 20, cruise: null });
+  assert.equal(climb.source, 'plan');
+  assert.equal(climb.kg, 2575);
+  // Sin OFP ni TRIP FUEL también vale en cuanto hay medida.
+  const free = { onGround: false, fuelKg: 3498, elevFt: 29735, distNm: 175, tripKg: NaN };
+  assert.equal(P.landingFuel({ ...free, cruise: null }).source, 'none');
+  assert.ok(Math.abs(P.landingFuel({ ...free, cruise: { kgNm: 4.33, gsKt: 440 } }).kg - 2820) < 150);
+  assert.ok(P.landingFuel({ ...free, fuelKg: 300, cruise: { kgNm: 4.33, gsKt: 440 } }).short);
   assert.ok(Math.abs(P.distanceNm(40.4936, -3.5668, 41.2971, 2.0785) - 260) < 5);
 });
 
-test('medidor de consumo: mide en nivel, ignora subida, pausa y repostaje', () => {
+test('medidor de consumo: kg por NM en crucero, también con el tiempo acelerado', () => {
   const b = P.burnMeter();
-  let t = 0, fuel = 5000, lat = 40;
-  const run = (secs, kgH, o = {}) => {
+  let t = 0, fuel = 5000, lat = 40, elev = 2000;
+  // `accel`: X-Plane acelera el vuelo, pero simTime sigue el tiempo real.
+  const run = (secs, kgNm, o = {}) => {
+    const { vs = 0, gs = 440, accel = 1, paused = false, ground = false } = o;
     for (let i = 0; i < secs; i++) {
-      t++; if (!o.paused) { fuel -= kgH / 3600; lat += 0.001; }
-      b.add({ aircraft: 'E195', simTime: t, fuelKg: fuel, lat, lon: 0, vsFpm: o.vs || 0, onGround: !!o.ground });
+      t++;
+      if (!paused) {
+        const nm = gs * accel / 3600;
+        fuel -= kgNm * nm; lat += nm / 60.04; elev += vs * accel / 60;
+      }
+      b.add({ aircraft: 'E195', simTime: t, fuelKg: fuel, lat, lon: 0, vsFpm: vs, elevFt: elev, gsKt: gs, onGround: ground });
     }
   };
-  run(300, 4000, { vs: 2000 });
-  assert.ok(Number.isNaN(b.kgPerHour()));
-  run(120, 2000);
-  assert.ok(Math.abs(b.kgPerHour() - 2000) < 20, String(b.kgPerHour()));
+  const near = (want) => assert.ok(Math.abs(b.cruise()?.kgNm - want) < 0.05, `${b.cruise()?.kgNm} / ${want}`);
+  run(60, 13, { vs: 2000 });
+  assert.equal(b.cruise(), null);
+  run(120, 9);                          // nivelado a mitad de la subida
+  near(9);
+  run(720, 13, { vs: 2200 });
+  assert.equal(b.cruise(), null);
+  run(120, 4.3);
+  near(4.3);
+  run(120, 4.3, { accel: 16 });
+  near(4.3);
   run(400, 0, { paused: true });
-  run(200, 500, { vs: -1800 });
-  assert.ok(Math.abs(b.kgPerHour() - 2000) < 20, String(b.kgPerHour()));
-  fuel += 1000; run(10, 0);
-  assert.ok(Number.isNaN(b.kgPerHour()));
+  run(300, 2, { vs: -1800 });           // el descenso y la aproximación no cuentan
+  run(120, 9, { gs: 200 });
+  near(4.3);
+  fuel += 1000; run(10, 0);             // repostaje
+  assert.equal(b.cruise(), null);
 });
 
 test('FMS: páginas por familia, pesos y marcas', () => {

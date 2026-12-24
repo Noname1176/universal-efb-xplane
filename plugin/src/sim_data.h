@@ -37,6 +37,11 @@ struct SimSnapshot {
     double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
 
+    // Since the last takeoff. NaN on the ground before it, or when the sim was
+    // started or moved in flight.
+    double flown_nm = 0.0;
+    double takeoff_fuel_kg = 0.0;
+
     // Weather at the aircraft. NaN when the sim does not provide it.
     double oat_c = 0.0;
     double qnh_hpa = 0.0;

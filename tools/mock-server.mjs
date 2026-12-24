@@ -55,11 +55,11 @@ function parked() {
 const t0 = Date.now();
 // E195 en crucero hacia LEBL, 20 veces más rápido para ver bajar el combustible.
 function cruise() {
-  const t = (Date.now() - t0) / 1000 * 20;
+  const t = (Date.now() - t0) / 1000 * 20;  // simTime no se acelera, como en X-Plane
   const k = Math.min(1, 0.3 + t * 420 / 3600 / 260);
   const fuelKg = 3900 - t * 2100 / 3600;
   return {
-    ...parked(), aircraft: 'E195', simTime: t, onGround: false, iasKt: 290, gsKt: 420, hdgMag: 78, hdgTrue: 78,
+    ...parked(), aircraft: 'E195', simTime: t / 20, onGround: false, flownNm: k * 320, takeoffFuelKg: 4600, iasKt: 290, gsKt: 420, hdgMag: 78, hdgTrue: 78,
     lat: 40.4936 + k * 0.8035, lon: -3.5668 + k * 5.6453, elevFt: 25000, altFt: 25000,
     fuelKg, payloadKg: 10502, weightKg: 28835 + 10502 + fuelKg,
     acf: { vso: 105, vs: 135, mtowKg: 52290, emptyKg: 28835, engines: 2, engineType: 5, maxThrust: 82000, maxPower: 0 },

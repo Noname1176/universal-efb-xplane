@@ -385,13 +385,15 @@
     return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 
-  // Mide el consumo (kg/h) por lo que baja el combustible, así vale para
-  // cualquier avión. Solo cuenta en vuelo nivelado: subiendo se gasta mucho
-  // más y bajando mucho menos, y no sirven para lo que queda de ruta.
+  // Mide el consumo en crucero (kg por NM recorrida) por lo que baja el
+  // combustible, así vale para cualquier avión. Se mide por distancia y no por
+  // tiempo porque con el tiempo acelerado de X-Plane los kg/h salen hasta 16
+  // veces más altos. Solo cuenta nivelado y cerca de la altitud más alta del
+  // vuelo: subiendo, bajando o en la aproximación el gasto es muy distinto.
   function burnMeter() {
-    const WINDOW_S = 300, MIN_S = 60;
-    let last = null, steps = [], aircraft = null, rate = NaN;
-    const reset = () => { steps = []; rate = NaN; };
+    const WINDOW_NM = 40, MIN_NM = 5;
+    let last = null, steps = [], aircraft = null, top = 0, level = 0, value = null;
+    const reset = () => { steps = []; value = null; top = 0; };
     return {
       add(s) {
         if (s.aircraft !== aircraft) { aircraft = s.aircraft; last = null; reset(); }
@@ -400,24 +402,42 @@
         const dt = s.simTime - last.simTime;
         if (dt >= 0 && dt < 5) return;
         const used = last.fuelKg - s.fuelKg;
-        const moved = s.lat !== last.lat || s.lon !== last.lon;  // en pausa no
+        const nm = distanceNm(last.lat, last.lon, s.lat, s.lon);
         if (s.onGround || dt < 0 || used < 0) reset();
-        else if (dt < 30 && moved && Math.abs(s.vsFpm) < 500 && Math.abs(last.vsFpm) < 500) {
-          steps.push({ dt, used });
-          let total = steps.reduce((t, x) => t + x.dt, 0);
-          while (total - steps[0].dt >= WINDOW_S) total -= steps.shift().dt;
-          if (total >= MIN_S) rate = steps.reduce((t, x) => t + x.used, 0) / total * 3600;
+        else if (dt < 30 && nm > 0 && Math.abs(s.vsFpm) < 500 && Math.abs(last.vsFpm) < 500 &&
+          Math.abs(s.elevFt - last.elevFt) < 500 && s.elevFt > 0.8 * top) {
+          // Otro nivel de crucero: se empieza a medir de nuevo.
+          if (Math.abs(s.elevFt - level) > 1500) { steps = []; level = s.elevFt; }
+          steps.push({ nm, used, gs: s.gsKt });
+          const sum = (k) => steps.reduce((t, x) => t + x[k], 0);
+          while (steps.length > 1 && sum('nm') - steps[0].nm >= WINDOW_NM) steps.shift();
+          if (sum('nm') >= MIN_NM) value = { kgNm: sum('used') / sum('nm'), gsKt: sum('gs') / steps.length };
         }
+        if (!s.onGround) top = Math.max(top, s.elevFt);
+        // Solo era un tramo nivelado de la subida, no el crucero.
+        if (value && s.elevFt > level + 3000) { steps = []; value = null; }
         last = s;
       },
-      kgPerHour: () => rate,
+      // { kgNm, gsKt } en crucero, o null si aún no hay medida.
+      cruise: () => value,
     };
   }
 
+  // Lo que se gasta hasta el aeropuerto, en NM equivalentes de crucero: el
+  // descenso va casi al ralentí y la llegada, baja, lenta y con flaps, gasta más
+  // que el crucero. Proporciones medidas en un vuelo LEMD-LEBL con un E195.
+  const ARRIVAL = { minutes: 5, share: 1.4 };      // minutos a velocidad de crucero
+  const DESCENT = { nmPer1000ft: 3.5, share: 0.25, toFt: 10000 };
+  function cruiseEquivalentNm(leftNm, elevFt, cruiseGsKt) {
+    const arrival = Math.min(leftNm, cruiseGsKt * ARRIVAL.minutes / 60);
+    const descent = Math.min(leftNm - arrival, Math.max(0, (elevFt - DESCENT.toFt) / 1000 * DESCENT.nmPer1000ft));
+    return arrival * ARRIVAL.share + descent * DESCENT.share + (leftNm - arrival - descent);
+  }
+
   // Combustible que quedará al aterrizar y de dónde sale el dato.
-  // q: fuelKg, onGround, gsKt, distNm (en línea recta al destino), burnKgH,
-  // tripKg, taxiKg, routeFactor (ruta / línea recta) y tripNm (línea recta
-  // del viaje completo).
+  // q: fuelKg, onGround, elevFt, distNm (en línea recta al destino), cruise (de
+  // burnMeter), tripKg, taxiKg, gcNm y routeNm (del OFP: línea recta y ruta) y
+  // flownNm y takeoffFuelKg (del plugin, desde el despegue).
   function landingFuel(q) {
     const at = (kg, source) => ({ kg: Math.max(0, kg), source, short: kg < 0 });
     if (q.onGround) {
@@ -425,11 +445,20 @@
       if (q.tripKg > 0) return at(q.fuelKg - (q.taxiKg || 0) - q.tripKg, 'plan');
       return at(q.fuelKg, 'none');
     }
-    if (q.burnKgH > 0 && q.gsKt > 40 && Number.isFinite(q.distNm)) {
-      return at(q.fuelKg - q.burnKgH * q.distNm * (q.routeFactor || 1.1) / q.gsKt, 'measured');
-    }
-    if (q.tripKg > 0 && q.tripNm > 0 && Number.isFinite(q.distNm)) {
-      return at(q.fuelKg - q.tripKg * Math.min(1, q.distNm / q.tripNm), 'plan');
+    if (!Number.isFinite(q.distNm)) return at(q.fuelKg, 'none');
+    // Lo que queda de ruta. En línea recta se queda corto: no cuenta el rodeo de
+    // la llegada, que en LEMD-LEBL son más de 50 NM.
+    const factor = q.gcNm > 0 && q.routeNm > q.gcNm ? q.routeNm / q.gcNm : q.gcNm > 0 ? 1 : 1.1;
+    const leftNm = q.routeNm > 0 && Number.isFinite(q.flownNm)
+      ? Math.max(q.distNm, q.routeNm - q.flownNm)
+      : q.distNm * factor;
+    if (q.cruise) return at(q.fuelKg - q.cruise.kgNm * cruiseEquivalentNm(leftNm, q.elevFt, q.cruise.gsKt), 'measured');
+    if (q.tripKg > 0) {
+      const byDistance = q.routeNm > 0 ? q.tripKg * Math.min(1, leftNm / q.routeNm) : NaN;
+      // Subiendo se gasta mucho más por NM: mejor restar lo ya gastado.
+      const burned = q.takeoffFuelKg - q.fuelKg;
+      if (burned >= 0) return at(q.fuelKg - Math.max(q.tripKg - burned, (byDistance || 0) / 2), 'plan');
+      if (Number.isFinite(byDistance)) return at(q.fuelKg - byDistance, 'plan');
     }
     return at(q.fuelKg, 'none');
   }
