@@ -438,25 +438,53 @@
   // Comprobado con dos vuelos LEMD-LEBL de un E195.
   const ARRIVAL = { nm: 20, kt: 150 };
   const DESCENT = { nmPer1000ft: 3.5, toFt: 3000, share: 0.25 };
-  function toGoKg(leftNm, elevFt, cruise) {
+  // learned: lo que gastó este avión en sus vuelos grabados (flights.js). Si lo
+  // hay, sustituye a la llegada supuesta; bajando, va dejando paso al consumo de
+  // este vuelo según se acerca a la pista.
+  function toGoKg(leftNm, elevFt, cruise, learned) {
     const idle = DESCENT.share * cruise.kgNm;
     const arrival = Math.min(leftNm, ARRIVAL.nm), before = leftNm - arrival;
-    const arrivalKg = arrival / ARRIVAL.kt * cruise.kgNm * cruise.gsKt;
-    if (elevFt < 0.8 * cruise.elevFt) return arrivalKg + before * Math.max(idle, cruise.nowKgNm || 0);
+    const arrivalKg = learned ? learnedToGo(learned, arrival) : arrival / ARRIVAL.kt * cruise.kgNm * cruise.gsKt;
+    if (elevFt < 0.8 * cruise.elevFt) {
+      const now = arrivalKg + before * Math.max(idle, cruise.nowKgNm || 0);
+      const w = learned ? Math.min(1, leftNm / learned.arrival.nm) : 0;
+      return w ? w * learnedToGo(learned, leftNm) + (1 - w) * now : now;
+    }
+    if (learned) return learnedToGo(learned, Math.min(leftNm, learned.arrival.nm)) + Math.max(0, leftNm - learned.arrival.nm) * cruise.kgNm;
     const descent = Math.min(before, Math.max(0, (elevFt - DESCENT.toFt) / 1000 * DESCENT.nmPer1000ft));
     return arrivalKg + descent * idle + (before - descent) * cruise.kgNm;
   }
 
+  // Kg que faltaban por gastar a `nm` de la pista en los vuelos grabados.
+  function learnedToGo(l, nm) {
+    const i = Math.min(nm / l.stepNm, l.toGo.length - 1), n = Math.floor(i);
+    return l.toGo[n] + (i - n) * ((l.toGo[n + 1] ?? l.toGo[n]) - l.toGo[n]);
+  }
+
+  // Combustible de despegue a toma en una ruta, según los vuelos grabados.
+  function tripFromFlights(l, routeNm) {
+    const ends = l.climb.nm + l.arrival.nm, endsKg = l.climb.kg + l.arrival.kg;
+    return routeNm < ends ? endsKg * routeNm / ends : endsKg + (routeNm - ends) * l.cruiseKgNm;
+  }
+
   // Combustible que quedará al aterrizar y de dónde sale el dato.
-  // q: fuelKg, onGround, elevFt, destElevFt, distNm (en línea recta al destino), cruise (de
-  // burnMeter), tripKg, taxiKg, gcNm y routeNm (del OFP: línea recta y ruta) y
+  // q: fuelKg, onGround, elevFt, destElevFt, distNm (en línea recta al destino),
+  // cruise (de burnMeter), learned (de flights.js), tripKg y tripByPilot (si lo
+  // ha escrito el piloto), taxiKg, gcNm y routeNm (del OFP: línea recta y ruta) y
   // flownNm y takeoffFuelKg (del plugin, desde el despegue).
   function landingFuel(q) {
     const at = (kg, source) => ({ kg: Math.max(0, kg), source, short: kg < 0 });
+    // El TRIP FUEL que escribe el piloto manda; si no, lo que gastó este avión en
+    // sus vuelos; y si no hay ninguno, el de SimBrief.
+    const trip = (directNm) => {
+      const routeNm = q.routeNm > 0 ? q.routeNm : directNm;
+      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm), 'flown'];
+      return [q.tripKg, 'plan'];
+    };
     if (q.onGround) {
       if (q.distNm < 5) return at(q.fuelKg, 'arrived');
-      if (q.tripKg > 0) return at(q.fuelKg - (q.taxiKg || 0) - q.tripKg, 'plan');
-      return at(q.fuelKg, 'none');
+      const [tripKg, source] = trip(q.distNm * 1.1);
+      return tripKg > 0 ? at(q.fuelKg - (q.taxiKg || 0) - tripKg, source) : at(q.fuelKg, 'none');
     }
     if (!Number.isFinite(q.distNm)) return at(q.fuelKg, 'none');
     // Lo que queda de ruta. En línea recta se queda corto: no cuenta el rodeo de
@@ -466,19 +494,20 @@
     const leftNm = Math.max(q.routeNm > 0 && Number.isFinite(q.flownNm)
       ? Math.max(q.distNm, q.routeNm - q.flownNm)
       : q.distNm * factor, (q.elevFt - (q.destElevFt || 0)) / 1000 * 3);
-    if (q.cruise) return at(q.fuelKg - toGoKg(leftNm, q.elevFt, q.cruise), 'measured');
-    if (q.tripKg > 0) {
-      const byDistance = q.routeNm > 0 ? q.tripKg * Math.min(1, leftNm / q.routeNm) : NaN;
+    if (q.cruise) return at(q.fuelKg - toGoKg(leftNm, q.elevFt, q.cruise, q.learned), 'measured');
+    const [tripKg, source] = trip((q.flownNm || 0) + leftNm);
+    if (tripKg > 0) {
+      const byDistance = q.routeNm > 0 ? tripKg * Math.min(1, leftNm / q.routeNm) : NaN;
       // Subiendo se gasta mucho más por NM: mejor restar lo ya gastado.
       const burned = q.takeoffFuelKg - q.fuelKg;
-      if (burned >= 0) return at(q.fuelKg - Math.max(q.tripKg - burned, (byDistance || 0) / 2), 'plan');
-      if (Number.isFinite(byDistance)) return at(q.fuelKg - byDistance, 'plan');
+      if (burned >= 0) return at(q.fuelKg - Math.max(tripKg - burned, (byDistance || 0) / 2), source);
+      if (Number.isFinite(byDistance)) return at(q.fuelKg - byDistance, source);
     }
     return at(q.fuelKg, 'none');
   }
 
   const api = {
-    distanceNm, burnMeter, landingFuel,
+    distanceNm, burnMeter, landingFuel, tripFromFlights,
     pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
     aircraftModel, computeTakeoff, computeLanding, thrustOptions, parseThrust, takeoffTrim,
   };

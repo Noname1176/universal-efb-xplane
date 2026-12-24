@@ -38,7 +38,7 @@ header {
   border-bottom: 1px solid var(--line);
 }
 
-.brand { font-weight: 600; letter-spacing: 0.02em; }
+.brand { font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
 .tag {
   margin-left: 6px;
   padding: 2px 8px;
@@ -131,8 +131,8 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 /* --- Despegue y aterrizaje ----------------------------------------------- */
 
 /* Todo cabe sin desplazarse en una tablet de 10": tres columnas en apaisado
-   (OFP y pista, carga y pesos, resultados) y dos en vertical con los
-   resultados debajo. */
+   (pista y clima, pesos y configuración, resultados) y dos en vertical con los
+   resultados debajo. DISPATCH usa las mismas columnas. */
 .perf {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
@@ -145,7 +145,7 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 
 .inputs fieldset {
   border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
-  margin: 0; padding: 0 12px 8px; min-width: 0;
+  margin: 0; padding: 0 12px 10px; min-width: 0;
 }
 .inputs legend { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 6px; }
 .inputs label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); margin-top: 4px; flex: 1; min-width: 0; white-space: nowrap; }
@@ -156,7 +156,7 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 .inputs .row.act .hint { margin: 0; }
 .inputs input, .inputs select, .inputs button, .inputs output.sum {
   font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
-  border: 1px solid var(--line); border-radius: 9px; padding: 5px 9px; min-height: 36px; width: 100%; min-width: 0;
+  border: 1px solid var(--line); border-radius: 9px; padding: 5px 9px; min-height: 42px; width: 100%; min-width: 0;
 }
 .inputs input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 .inputs input::-webkit-inner-spin-button { display: none; }
@@ -196,12 +196,14 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 /* Tablet en vertical: datos en dos columnas y resultados debajo. */
 @media (max-width: 1000px) {
   .perf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-  .results { grid-column: 1 / -1; margin-top: 0; }
+  .results, .dispatch .col:last-child { grid-column: 1 / -1; margin-top: 0; }
   .speeds { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .facts { grid-template-columns: auto 1fr auto 1fr; }
+  .brand .name { display: none; }
+  .tag { margin-left: 0; }
 }
 @media (min-width: 601px) and (max-width: 1000px) and (min-height: 1060px) {
-  .inputs input, .inputs select, .inputs button, .inputs output.sum { min-height: 42px; }
+  .inputs input, .inputs select, .inputs button, .inputs output.sum { min-height: 46px; }
   .inputs fieldset { padding-bottom: 12px; }
   .col { gap: 10px; }
   .perf { gap: 10px; padding: 10px 14px; }
@@ -226,21 +228,36 @@ body:not([data-view="live"]) footer { display: none; }
 .inputs output.sum { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; background: var(--panel); border-style: dashed; display: flex; align-items: center; }
 .tag:empty { display: none; }
 
-/* Combustible: siempre el del avión, no se escribe. */
-.inputs input.sim { color: var(--accent); border-style: dashed; background: var(--panel); }
-
 [data-only][hidden] { display: none !important; }
 .hint.bad { color: var(--bad); font-weight: 600; }
 
-/* SimBrief: OFP frente a simulador. */
+/* DISPATCH: SimBrief en azul y lo escrito a mano en naranja, y bien marcado
+   cuál de los dos está en uso. */
+.src.simbrief { --src: var(--accent); }
+.src.manual { --src: #ff9f43; }
+.inputs fieldset.src { border-left: 4px solid var(--src); }
+.inputs .src legend { color: var(--src); font-weight: 700; }
+.state { margin: 2px 0 0; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; background: var(--bg); color: var(--muted); }
+.dispatch .inputs .use { width: 100%; margin-top: 8px; }
+.dispatch .inputs .row.act .use { width: auto; flex: 1; margin-top: 0; }
+[data-source="simbrief"] .src.simbrief .state, [data-source="manual"] .src.manual .state { background: var(--src); color: #111; }
+[data-source="simbrief"] .src.manual .row:not(.act), [data-source="manual"] .src.simbrief .facts { opacity: 0.6; }
+[data-source="simbrief"] .load { --src: var(--accent); }
+[data-source="manual"] .load { --src: #ff9f43; }
+.load .state { color: var(--src); letter-spacing: 0; font-size: 14px; }
+.dispatch .inputs .load .primary { width: 100%; margin-top: 8px; background: var(--src); border-color: var(--src); }
+.dispatch .facts { grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 0; }
+.dispatch .facts dd { text-align: right; }
+
+/* SimBrief frente a X-Plane. */
 .cmp { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 2px 4px; }
+.cmp th { color: var(--muted); font-weight: 500; text-align: right; padding: 2px 4px; white-space: nowrap; }
 .cmp td { padding: 2px 4px; text-align: right; border-top: 1px solid var(--line); }
 .cmp td:first-child, .cmp th:first-child { text-align: left; color: var(--muted); }
 .cmp tr.warn td:not(:first-child) { color: var(--warn); }
 .cmp tr.bad td:not(:first-child) { color: var(--bad); font-weight: 700; }
 .cmp tr.info td { color: var(--muted); }
-.ofp .warnings { margin-top: 4px; font-size: 13px; }
+.dispatch .warnings { margin-top: 6px; font-size: 13px; }
 .warnings:empty { display: none; }
 
 /* Cargar el avión. */

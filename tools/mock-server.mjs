@@ -6,12 +6,14 @@
 //   node tools/mock-server.mjs [puerto] --vuelo   C172 volando un circuito
 //   node tools/mock-server.mjs [puerto] --crucero E195 de LEMD a LEBL, a 20x
 //
+// EFB_VUELOS=<carpeta> sirve los flight_*.csv que haya en ella como grabados.
+//
 // Sin dependencias: implementa solo lo mínimo de WebSocket (RFC 6455) para
 // enviar mensajes de texto al navegador.
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
@@ -114,6 +116,20 @@ const server = createServer(async (req, res) => {
     res.writeHead(a ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify(a ? { ...a, distanceNm: icao ? null : 0.8 } : { error: 'not_found' }));
   }
+  // Vuelos grabados, como los da el plugin.
+  if (url.pathname === '/api/flights') {
+    const dir = process.env.EFB_VUELOS, end = `_${url.searchParams.get('aircraft')}.csv`;
+    const names = dir ? (await readdir(dir)).filter((n) => n.startsWith('flight_') && n.endsWith(end)).sort().reverse() : [];
+    const files = await Promise.all(names.map(async (name) => ({ name, bytes: (await stat(join(dir, name))).size })));
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ files }));
+  }
+  if (url.pathname === '/api/flight') {
+    const name = url.searchParams.get('name') ?? '';
+    const ok = process.env.EFB_VUELOS && /^flight_[\w-]+\.csv$/.test(name);
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'text/csv' });
+    return res.end(ok ? await readFile(join(process.env.EFB_VUELOS, name)) : '');
+  }
   const rel = normalize(url.pathname === '/' ? '/index.html' : url.pathname);
   if (rel.includes('..')) { res.writeHead(400); return res.end(); }
   try {
@@ -151,14 +167,14 @@ server.on('upgrade', (req, socket) => {
   socket.on('error', stop);
 });
 
-// Datos de las pantallas de despegue y aterrizaje, como hace el plugin:
+// Datos de DISPATCH, TAKEOFF y LANDING, como hace el plugin:
 // guarda el último mensaje de cada tipo y lo reenvía a todas las tablets.
 const clients = new Set();
 const sharedInputs = new Map();
 function onText(text) {
   let msg;
   try { msg = JSON.parse(text); } catch { return; }
-  if (msg.type !== 'inputs' || !['takeoff', 'landing'].includes(msg.kind)) return;
+  if (msg.type !== 'inputs' || !['dispatch', 'takeoff', 'landing'].includes(msg.kind)) return;
   if (process.env.EFB_DEBUG) console.log(text);
   sharedInputs.set(msg.kind, text);
   for (const c of clients) c.write(frame(text));

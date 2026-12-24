@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "apt_db.h"
+#include "flight_log.h"
 #include "httplib.h"
 #include "sim_data.h"
 
@@ -24,8 +25,8 @@ std::atomic<bool> g_running{false};
 constexpr auto kPushInterval = std::chrono::milliseconds(100);
 constexpr size_t kMaxInputsMessage = 16 * 1024;
 
-// What the pilots typed on the takeoff and landing pages (airport, runway,
-// flaps, weights...). Each tablet sends {"type":"inputs","kind":"takeoff",...}
+// What the pilots typed on the dispatch, takeoff and landing pages (load,
+// airport, runway, flaps...). Each tablet sends {"type":"inputs","kind":"takeoff",...}
 // when it changes something; we keep the last message of each kind and pass
 // it on to every tablet, so the captain's and first officer's stay in step.
 // The plugin does not need to understand the rest of the message.
@@ -41,7 +42,7 @@ uint64_t g_inputs_rev = 0;
 std::string inputs_kind(const std::string &msg) {
     if (msg.size() > kMaxInputsMessage) return {};
     if (msg.find("\"type\":\"inputs\"") == std::string::npos) return {};
-    for (const char *kind : {"takeoff", "landing"}) {
+    for (const char *kind : {"dispatch", "takeoff", "landing"}) {
         if (msg.find(std::string("\"kind\":\"") + kind + "\"") != std::string::npos) return kind;
     }
     return {};
@@ -137,6 +138,26 @@ bool server_start(const std::string &web_root, int port) {
         out += "}";
         if (!r.error.empty()) res.status = 409;
         res.set_content(out, "application/json");
+    });
+
+    // Recorded flights, for the fuel figures the tablet learns from them:
+    // /api/flights?aircraft=E195 lists them, /api/flight?name=... returns one.
+    svr->Get("/api/flights", [](const httplib::Request &req, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        std::string out = "{\"files\":[";
+        for (const auto &f : flight_log_list(req.get_param_value("aircraft"))) {
+            if (out.back() != '[') out += ',';
+            out += "{\"name\":";
+            json_append_string(out, f.name);
+            out += ",\"bytes\":" + std::to_string(f.bytes) + "}";
+        }
+        res.set_content(out + "]}", "application/json");
+    });
+    svr->Get("/api/flight", [](const httplib::Request &req, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        std::string csv;
+        if (flight_log_read(req.get_param_value("name"), csv)) res.set_content(csv, "text/csv");
+        else res.status = 404;
     });
 
     svr->WebSocket("/ws", [](const httplib::Request &, httplib::ws::WebSocket &ws) {

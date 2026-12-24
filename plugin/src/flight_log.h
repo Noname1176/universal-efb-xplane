@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "sim_data.h"
 
@@ -10,5 +12,15 @@ namespace efb {
 // fuel estimates afterwards. Call both from X-Plane's main thread.
 void flight_log_init(const std::string &folder);
 void flight_log_update(const SimSnapshot &s);
+
+// Recorded flights of one aircraft type, newest first. Safe from any thread
+// once flight_log_init() has been called.
+struct FlightFile {
+    std::string name;
+    std::uintmax_t bytes = 0;
+};
+std::vector<FlightFile> flight_log_list(const std::string &aircraft_icao);
+// Reads one of them. False when the name is not one of our files.
+bool flight_log_read(const std::string &name, std::string &csv);
 
 }  // namespace efb
