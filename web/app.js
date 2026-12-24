@@ -716,7 +716,6 @@
       out('manual-state').textContent = source === 'manual' ? 'IN USE' : 'NOT IN USE';
       button('use-simbrief').disabled = !o || source === 'simbrief';
       button('use-manual').disabled = source === 'manual';
-      button('copy').disabled = !o;
 
       const when = o && Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(5, 16).replace('T', ' ') + 'Z' : '';
       out('ofp-info').textContent = sb.status ||
@@ -842,10 +841,6 @@
     button('ofp').addEventListener('click', () => loadOfp(f.sbuser.value, true));
     button('use-simbrief').addEventListener('click', () => use('simbrief'));
     button('use-manual').addEventListener('click', () => use('manual'));
-    button('copy').addEventListener('click', () => {
-      for (const k of ['pax', 'cargo', 'block']) show(k, sb.ofp[k]);
-      changed();
-    });
     button('load').addEventListener('click', loadAircraft);
 
     let lastRender = 0;
@@ -917,7 +912,7 @@
     const to = of('takeoff'), ldg = of('landing');
     const fam = latest?.aircraft ? P.family(latest.aircraft) : 'generic';
     const list = EFBFms.sections({ fam, ofp: sb.ofp, to, ldg, unit: units.w, qnh: fmtP });
-    const page = (s) => `<section class="fms-page"><h2>${esc(s.title)}</h2>${s.missing ? `<p class="hint">${esc(s.missing)}</p>` : ''}${
+    const page = (s) => `<section class="fms-page" data-page="${s.id}"><h2>${esc(s.title)}</h2>${s.missing ? `<p class="hint">${esc(s.missing)}</p>` : ''}${
       s.rows.map((r) => {
         const state = EFBFms.markState(marks[r.key], r);
         return `<button type="button" class="fms-row ${state} ${r.wide ? 'wide' : ''}" data-key="${esc(r.key)}" aria-pressed="${state === 'done'}">` +
