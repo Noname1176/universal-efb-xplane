@@ -189,10 +189,11 @@ destino: para el aterrizaje conviene escribir el del ATIS.
 - **E-Jets**: V1, VR, V2, VREF, VAPP y VAC están ajustadas con los datos de un
   E195 (flaps 1, 2, 4, 5 y FULL) y quedan a 2 kt o menos. La frustrada es con
   flaps 2 si se aterriza con 5, y con flaps 4 si se aterriza con FULL.
-- **V1 en los E-Jets**: igual a VR con viento en calma o de cara, y hasta 5 kt
-  menos con viento de cola (5 kt desde 3 de cola). Sale de cuatro puntos del E195
-  (tres con 3 kt de cola y uno con 10 de cara) y del informe de pista de SimBrief,
-  que con 3500 m y calma da V1 = VR.
+- **V1 en los E-Jets**: igual a VR con viento en calma o de cara, y menor con
+  viento de cola (4 kt menos con 3 de cola, 5 como mucho). Sale de cinco puntos
+  del E195, dos de ellos el mismo despegue con 10 kt de cara y con 3 de cola, y
+  del informe de pista de SimBrief, que con 3500 m y calma da V1 = VR. Con más
+  de 3 kt de cola no está contrastado.
 - **VAC** (subida de aproximación, en la frustrada): 1,38 veces la pérdida con
   los flaps de la frustrada en los E-Jets. En el resto, 1,2 veces la pérdida con
   flaps intermedios, sin contrastar con ningún avión. Nunca menos que VREF. En aterrizaje también sale la VFS, al LW.

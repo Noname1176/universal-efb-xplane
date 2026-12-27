@@ -156,8 +156,9 @@ test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
   near(43090, 0, 24.9, [135, 140, 144, 195]);
   near(41339, 1, 25.5, [127, 132, 137, 190]);
   near(41339, 2, 25.5, [114, 117, 123, 190]);
-  // Con 10 kt de cara, V1 = VR.
+  // El mismo despegue con 10 kt de cara (V1 = VR) y con 3 de cola.
   near(45160, 1, 25.0, [140, 140, 143, 199], 0, 10);
+  near(45160, 1, 25.0, [136, 140, 143, 199]);
 });
 
 test('combustible al aterrizar', () => {
