@@ -3,7 +3,7 @@
 Las pestañas **TAKEOFF** y **LANDING** calculan las velocidades y la pista
 necesaria con el peso, el clima y la pista que leen de X-Plane. La carga y el
 combustible, de SimBrief o a mano, van aparte, en **DISPATCH**. En TAKEOFF y
-LANDING se pueden corregir a mano el aeropuerto, la pista, el clima, el CG y la
+LANDING se pueden corregir a mano el aeropuerto, la pista, el clima y la
 configuración; los pesos son siempre los del avión.
 
 > Es un cálculo aproximado, sin tablas del fabricante. Sirve para simulación,
@@ -189,12 +189,17 @@ destino: para el aterrizaje conviene escribir el del ATIS.
 - **E-Jets**: V1, VR, V2, VREF, VAPP y VAC están ajustadas con los datos de un
   E195 (flaps 1, 2, 4, 5 y FULL) y quedan a 2 kt o menos. La frustrada es con
   flaps 2 si se aterriza con 5, y con flaps 4 si se aterriza con FULL.
+- **V1 en los E-Jets**: igual a VR con viento en calma o de cara, y hasta 5 kt
+  menos con viento de cola (5 kt desde 3 de cola). Sale de cuatro puntos del E195
+  (tres con 3 kt de cola y uno con 10 de cara) y del informe de pista de SimBrief,
+  que con 3500 m y calma da V1 = VR.
 - **VAC** (subida de aproximación, en la frustrada): 1,38 veces la pérdida con
   los flaps de la frustrada en los E-Jets. En el resto, 1,2 veces la pérdida con
   flaps intermedios, sin contrastar con ningún avión. Nunca menos que VREF. En aterrizaje también sale la VFS, al LW.
 - **QNH en inHg**: en TAKEOFF y LANDING va sin punto (2992); 29.92 también vale.
-- **CG (% MAC)** en despegue: se lee de X-Plane 12 (`cg_offset_z_mac`). Si se
-  escribe a mano deja de seguirlo hasta vaciar la casilla. Un CG adelantado sube un poco las velocidades
+- **CG (% MAC)** en despegue: siempre el del avión, que X-Plane 12 calcula con lo
+  cargado (`cg_offset_z_mac`). Sale con los pesos y no se escribe a mano, para que
+  no quede el de otro vuelo. Un CG adelantado sube un poco las velocidades
   (~1 % cada 10 % MAC respecto al 25 %). En Airbus da el THS (unos 2,5° UP con
   el CG al 17 % y 0 hacia el 31 %) y en el 737 las unidades de STAB TRIM (unas
   7,5 al 10 % y 3 al 30 %). Son aproximaciones lineales, no las tablas del

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
   <header>
@@ -142,10 +142,11 @@
         <div class="col">
           <fieldset>
             <legend>Aircraft weights</legend>
-            <div class="row">
+            <div class="row pairs">
               <label><span>ZFW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="zfw">—</output></label>
               <label><span><span data-out="fuel-label">FOB</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="fuel">—</output></label>
               <label><span><span data-out="tow-label">TOW</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="tow">—</output></label>
+              <label data-only="takeoff">CG (% MAC)<output class="sum" data-out="cg">—</output></label>
             </div>
             <p class="hint" data-only="landing" data-out="ldg-src"></p>
           </fieldset>
@@ -156,10 +157,6 @@
               <label>Flaps<select name="flaps"></select></label>
               <label data-only="takeoff" class="w2">Thrust<select name="thrust"></select></label>
               <label data-only="landing">Autobrake<select name="brake"></select></label>
-            </div>
-            <div class="row act" data-only="takeoff">
-              <label>CG (% MAC)<input name="cg" type="number" inputmode="decimal" min="0" max="50" step="0.1" placeholder="25.0"></label>
-              <p class="hint" data-out="cg-src"></p>
             </div>
             <details>
               <summary>Aircraft data</summary>
@@ -193,9 +190,9 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=28"></script>
-  <script src="flights.js?v=28"></script>
-  <script src="fms.js?v=28"></script>
-  <script src="app.js?v=28"></script>
+  <script src="perf.js?v=29"></script>
+  <script src="flights.js?v=29"></script>
+  <script src="fms.js?v=29"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>

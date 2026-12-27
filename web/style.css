@@ -173,6 +173,7 @@ footer { padding: 8px 14px; color: var(--muted); font-size: 12px; border-top: 1p
 /* Las casillas pasan a otra línea antes que cortar su nombre. */
 .inputs .row { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: flex-end; }
 .inputs .row.pairs { display: grid; grid-template-columns: 1fr 1fr; }
+#view-landing label:has([data-out="tow"]) { grid-column: 1 / -1; }
 .inputs label {
   display: flex; flex-direction: column; gap: 1px; font-size: calc(13 * var(--u)); color: var(--muted);
   margin-top: calc(4 * var(--u)); flex: 1 1 calc(62 * var(--u)); min-width: max-content; white-space: nowrap;

@@ -160,7 +160,8 @@
 
   const stage = $('stage'), zoomReset = $('zoom-reset');
   const MAX_ZOOM = 4;
-  let pinch = null;  // { dist, zoom, x, y }: x, y es el punto de la página entre los dedos
+  // { dist, zoom, x, y, moving }: x, y es el punto de la página entre los dedos.
+  let pinch = null;
   const zoomed = () => document.body.classList.contains('zoomed');
   function setZoom(z) {
     const view = openView();
@@ -190,16 +191,13 @@
     dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
     x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
   });
-  document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 2) { pinch = null; return; }
-    const f = fingers(e.touches);
-    const r = openView().getBoundingClientRect();
-    pinch = { dist: f.dist, zoom, x: (f.x - r.left) / zoom, y: (f.y - r.top) / zoom };
-  }, { passive: true });
-  document.addEventListener('touchmove', (e) => {
+  function onPinch(e) {
     if (!pinch || e.touches.length !== 2) return;
     if (e.cancelable) e.preventDefault();
     const f = fingers(e.touches);
+    // Dos dedos apoyados sin separarlos no amplían.
+    if (!pinch.moving && Math.abs(f.dist / pinch.dist - 1) < 0.05) return;
+    pinch.moving = true;
     const z = Math.min(MAX_ZOOM, Math.max(1, pinch.zoom * f.dist / pinch.dist));
     if (z === 1 && !zoomed()) return;
     setZoom(z);
@@ -207,11 +205,24 @@
     const r = openView().getBoundingClientRect();
     stage.scrollLeft += r.left + pinch.x * z - f.x;
     stage.scrollTop += r.top + pinch.y * z - f.y;
-  }, { passive: false });
-  for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, () => {
+  }
+  function endPinch() {
     pinch = null;
     if (zoom < 1.08) resetZoom();
-  });
+  }
+  // Los eventos de un dedo van siempre a lo que tocó al apoyarse. Los resultados se
+  // vuelven a dibujar cada segundo, y lo que ya no está en la página no avisa al
+  // documento: por eso se escucha también en cada elemento tocado.
+  const PINCH = [['touchmove', onPinch], ['touchend', endPinch], ['touchcancel', endPinch]];
+  for (const [ev, fn] of PINCH) document.addEventListener(ev, fn, { passive: false });
+  document.addEventListener('touchstart', (e) => {
+    pinch = null;
+    if (e.touches.length !== 2) return;
+    const f = fingers(e.touches);
+    const r = openView().getBoundingClientRect();
+    pinch = { dist: f.dist, zoom, x: (f.x - r.left) / zoom, y: (f.y - r.top) / zoom, moving: false };
+    for (const t of e.touches) for (const [ev, fn] of PINCH) t.target.addEventListener(ev, fn, { passive: false });
+  }, { passive: true });
 
   // --- Despegue y aterrizaje -------------------------------------------------
 
@@ -306,13 +317,13 @@
 
     // Restaurar lo que el usuario escribió la última vez.
     const saved = store.get(saveKey(kind));
-    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'cg']) {
+    for (const k of ['icao', 'wet', 'windDir', 'windKt', 'oat', 'qnh']) {
       if (saved[k] !== undefined && f[k]) f[k].value = toUi(k, saved[k]);
     }
-    // El clima y el CG siguen al simulador hasta que el piloto los cambia a mano.
-    const follow = { wx: saved.followWx ?? true, cg: saved.followCg ?? true };
+    // El clima sigue al simulador hasta que el piloto lo cambia a mano.
+    const follow = { wx: saved.followWx ?? true };
 
-    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'cg', 'flaps', 'thrust', 'brake'];
+    const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'flaps', 'thrust', 'brake'];
 
     function collect() {
       const v = {};
@@ -327,7 +338,6 @@
         else v[k] = f[k].value;
       }
       v.followWx = follow.wx;
-      v.followCg = follow.cg;
       return v;
     }
 
@@ -340,7 +350,6 @@
         f[k].value = toUi(k, data[k]);
       }
       if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
-      if (typeof data.followCg === 'boolean') follow.cg = data.followCg;
       showFollow();
       store.set(saveKey(kind), { ...collect(), ...data });
       if (icaoChanged && data.icao) {
@@ -360,23 +369,17 @@
 
     function showFollow() {
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
-      out('cg-src').textContent = follow.cg ? 'Following the aircraft.' : 'Entered manually. Clear it to follow the aircraft.';
     }
     showFollow();
 
-    // X-Plane 12 da el CG en % MAC; si no llega, se queda lo que haya escrito.
-    function fillCg(s) {
-      if (Number.isFinite(s.cgMac)) f.cg.value = s.cgMac.toFixed(1);
-    }
     out('tow-label').textContent = isTo ? 'TOW' : 'LW';
     out('fuel-label').textContent = isTo ? 'FOB' : 'LDG FUEL';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
-      const fields = () => [f.cg.value, f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
+      const fields = () => [f.windDir.value, f.windKt.value, f.oat.value, f.qnh.value].join();
       const before = fields();
       if (follow.wx) fillWeather(s);
-      if (follow.cg) fillCg(s);
       return before !== fields();
     }
 
@@ -498,12 +501,12 @@
       const missing = [];
       if (!s?.valid) missing.push('sim data');
       if (!rwy) missing.push('airport and runway');
-      // Los pesos son siempre los del avión: lo que se carga se decide en DISPATCH.
+      // Los pesos y el CG son siempre los del avión: lo que se carga se decide en DISPATCH.
       const zfw = s?.valid ? s.weightKg - (s.fuelKg || 0) : NaN;
       const fuel = !s?.valid ? NaN : isTo ? s.fuelKg || 0 : landingFuelKg(s);
       const inp = {
         weightKg: zfw + fuel, oatC: num(f.oat.value), qnhHpa: readQnh(),
-        cgMac: isTo ? num(f.cg.value) : NaN,
+        cgMac: isTo && s?.valid ? s.cgMac ?? NaN : NaN,
         windDirTrue: num(f.windDir.value) || 0, windKt: num(f.windKt.value) || 0,
         elevFt: airport?.elevFt ?? 0, wet: f.wet.value === '1',
         flapIndex: Number(f.flaps.value || 1), brakeIndex: Number(f.brake.value || 1),
@@ -512,6 +515,7 @@
       out('zfw').textContent = fmtW(zfw);
       out('fuel').textContent = fmtW(fuel);
       out('tow').textContent = fmtW(inp.weightKg);
+      out('cg').textContent = Number.isFinite(inp.cgMac) ? inp.cgMac.toFixed(1) : '—';
       if (s?.valid && !(inp.weightKg > 0)) missing.push('aircraft weight');
       if (!Number.isFinite(inp.oatC)) missing.push('OAT');
       if (!(inp.qnhHpa > 800)) missing.push('QNH');
@@ -585,19 +589,11 @@
     form.addEventListener('input', (e) => {
       if (e.target.name === 'icao') return;
       if (['windDir', 'windKt', 'oat', 'qnh'].includes(e.target.name)) follow.wx = false;
-      if (e.target.name === 'cg') follow.cg = false;
       showFollow();
       save(true);
       compute();
     });
     form.addEventListener('change', (e) => {
-      // Dejar el CG vacío vuelve a enlazarlo con el simulador.
-      if (e.target.name === 'cg' && f.cg.value === '') {
-        follow.cg = true;
-        if (latest?.valid) fillCg(latest);
-        save(true);
-        compute();
-      }
       if (e.target.name === 'icao' && f.icao.value.trim().length >= 3) loadAirport(f.icao.value.trim());
     });
     form.addEventListener('submit', (e) => e.preventDefault());
