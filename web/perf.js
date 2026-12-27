@@ -138,8 +138,9 @@
   // E-Jets: ajustado con un E195 en flaps 1 (43,1 t, V2 144), flaps 2
   // (41,3 t, V2 137) y flaps 4 (41,3 t, V2 123).
   const TO_FLAP_FRACTION = { ejet: [0.56, 0.63, 0.89], default: [0.3, 0.5, 0.7] };
-  // Lo máximo que baja V1 respecto a VR con pista de sobra (kt).
-  const V1_CUT = { ejet: 5, default: 8 };
+  // Lo máximo que baja V1 respecto a VR con pista de sobra (kt). En un E195 V1 es
+  // igual a VR con viento en calma o de cara, y baja 3 a 5 kt con 3 de cola.
+  const V1_CUT = { ejet: (headKt) => Math.min(5, Math.max(0, -headKt) * 4 / 3), default: () => 8 };
 
   // Centro de gravedad: adelantado, más carga en la cola y algo más de
   // velocidad de pérdida (~1 % cada 10 % MAC respecto al 25 %).
@@ -259,7 +260,7 @@
     let v1 = null;
     if (sp.v2 !== null) {
       // Con pista de sobra V1 baja hacia la mitad del margen; en el límite, V1 = VR.
-      let cut = ratio >= 1 ? 0 : Math.min(V1_CUT[m.fam] || V1_CUT.default, (1 - ratio) * 20);
+      let cut = ratio >= 1 ? 0 : Math.min((V1_CUT[m.fam] || V1_CUT.default)(run.wind.head), (1 - ratio) * 20);
       if (inp.wet) cut += 5;
       v1 = Math.max(0.9 * sp.vr, sp.vr - cut);
     }

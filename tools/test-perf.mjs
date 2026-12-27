@@ -147,8 +147,8 @@ test('E195: V de aterrizaje a menos de 2 kt de los datos de referencia', () => {
 
 test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
   const m = P.aircraftModel({ ...a332, vs: 160, vso: 110, mtowKg: 52290, maxThrust: 82000 }, 'E195');
-  const near = (kg, flapIndex, cgMac, want) => {
-    const r = P.computeTakeoff(m, { oatC: 11, qnhHpa: 1030, windDirTrue: 180, windKt: 3, elevFt: 1998, wet: false,
+  const near = (kg, flapIndex, cgMac, want, windDirTrue = 180, windKt = 3) => {
+    const r = P.computeTakeoff(m, { oatC: 11, qnhHpa: 1030, windDirTrue, windKt, elevFt: 1998, wet: false,
       weightKg: kg, cgMac, flapIndex, thrustMode: '0', rwy: rwy(3497) });
     const got = [r.v1, r.vr, r.v2, r.vfs];
     got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= 2, `${got} / ${want}`));
@@ -156,6 +156,9 @@ test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
   near(43090, 0, 24.9, [135, 140, 144, 195]);
   near(41339, 1, 25.5, [127, 132, 137, 190]);
   near(41339, 2, 25.5, [114, 117, 123, 190]);
+  // El mismo despegue con 10 kt de cara (V1 = VR) y con 3 de cola.
+  near(45160, 1, 25.0, [140, 140, 143, 199], 0, 10);
+  near(45160, 1, 25.0, [136, 140, 143, 199]);
 });
 
 test('combustible al aterrizar', () => {

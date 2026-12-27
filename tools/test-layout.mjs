@@ -99,6 +99,22 @@ async function zoom(sim, full) {
   check((await at()).z === 1 && await page.isHidden('#zoom-reset'), `juntar los dedos${where}`);
   await pinch(60, 120); await go(page, 'landing');
   check((await at()).z === 1, `cambiar de pestaña${where}`);
+  // Los resultados se vuelven a dibujar cada segundo con los dedos encima.
+  await go(page, 'takeoff');
+  const [vx, vy] = await page.evaluate(() => { const r = document.querySelector('#view-takeoff .speed b').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const onSpeeds = async (steps) => {
+    await touch('touchStart', [vx - 20, vy], [vx + 20, vy]);
+    for (const d of steps) { await touch('touchMove', [vx - d, vy], [vx + d, vy]); await sleep(1300); }
+    const z = (await at()).z;
+    await touch('touchEnd');
+    await sleep(100);
+    return z;
+  };
+  await onSpeeds([20.2, 20.4]);
+  check((await at()).z === 1 && await page.isHidden('#zoom-reset'), `apoyar dos dedos sin ampliar${where}`);
+  await onSpeeds([24, 20.4]);
+  check((await at()).z === 1 && await page.isHidden('#zoom-reset'), `volver casi a 100 %${where}`);
+  check(await onSpeeds([30, 40]) === 2, `ampliar mientras se dibujan los resultados${where}`);
   await page.context().close();
 }
 
