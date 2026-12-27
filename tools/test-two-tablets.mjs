@@ -136,6 +136,8 @@ function bench() {
       async type(name, value) { const f = await field(name); await f.fill(value); await f.press('Tab'); await sleep(700); },
       async pick(name, value) { await (await field(name)).selectOption(value); await sleep(700); },
       async useManual() { await go('dispatch'); await page.click('[data-action="use-manual"]'); await sleep(700); },
+      async load() { await go('dispatch'); await page.click('[data-action="load"]'); await sleep(3000); },
+      origin: () => page.textContent('[data-out="load-origin"]'),
       // Aeropuerto, pista y combustible en uso, en pantalla y en lo guardado.
       read: () => page.evaluate((v) => {
         const fuel = v === 'landing' ? 'trip' : 'block';
@@ -274,6 +276,26 @@ const cases = {
     const b = await tablet('takeoff', { saved: { ...TO, editedAt: hoursAgo(24) } });
     await a.open(s.port); await b.open(s.port);
     return [a, b, 'LEMD 36L 9200'];
+  },
+  'Quién ha puesto la carga: nadie, el EFB y otro programa': async ({ sim, tablet }) => {
+    const s = await sim(), a = await tablet('takeoff', { ofp: OFP }), b = await tablet('takeoff');
+    await a.open(s.port); await b.open(s.port);
+    const seen = [];
+    const look = async (want) => {
+      for (const [name, t] of [['A', a], ['B', b]]) {
+        const got = await t.origin();
+        if (!got.includes(want)) seen.push(`${name}: «${got}» sin «${want}»`);
+      }
+    };
+    await look('29000 kg, not set by this EFB');
+    await a.load();
+    await look('29000 kg, set by this EFB');
+    await fetch(`http://127.0.0.1:${s.port}/mock/payload?kg=29014`, { method: 'POST' });
+    await sleep(2500);
+    await look('29014 kg, changed outside this EFB (+14 kg since we loaded 29000 kg)');
+    await b.load();
+    await look('29000 kg, set by this EFB');
+    return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
   },
   'OFP con la red lenta y el avión gastando, una sola tablet': async ({ sim, tablet }) => {
     const s = await sim('--crucero');

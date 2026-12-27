@@ -34,6 +34,7 @@ struct SimSnapshot {
     double weight_kg = 0.0;       // total weight (m_total)
     double fuel_kg = 0.0;         // total fuel on board
     double payload_kg = 0.0;      // m_fixed: people, cargo
+    double own_payload_kg = 0.0;  // payload this EFB last loaded into this aircraft. NaN when none
     double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
     double flaps = 0.0;           // deployed, 0 to 1. NaN when unknown
@@ -56,6 +57,7 @@ struct SimSnapshot {
 // Must be called from X-Plane's main thread (plugin callbacks).
 void sim_data_init();
 void sim_data_update();
+void sim_data_aircraft_loaded();  // the user's aircraft was (re)loaded: forgets own_payload_kg
 
 // Result of loading the aircraft. error is empty when the weights were
 // written; payload_kg and fuel_kg are what the sim has a moment later, which
