@@ -704,6 +704,27 @@
       out('load-info').className = `hint ${cls}`;
     }
     const withUnit = (kg) => `${fmtW(kg)} ${units.w}`;
+    const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
+
+    // Quién ha puesto la carga que tiene el avión. La tablet propia de algunos
+    // aviones escribe en el mismo sitio que LOAD AIRCRAFT, y manda la última.
+    function renderOrigin(s) {
+      const el = out('load-origin');
+      const now = s?.valid ? s.payloadKg : NaN, own = s?.ownPayloadKg;
+      let text = '', cls = '';
+      if (Number.isFinite(now) && own !== undefined) {
+        text = `Payload in X-Plane: ${withUnit(now)}, `;
+        if (own === null) text += 'not set by this EFB.';
+        else if (Math.abs(now - own) < 2) { text += 'set by this EFB.'; cls = 'good'; }
+        else {
+          text += `changed outside this EFB (${sign(now - own)} ${units.w} since we loaded ${withUnit(own)}).`;
+          cls = 'warn';
+          if (out('load-info').classList.contains('good')) showLoad('');
+        }
+      }
+      el.textContent = text;
+      el.className = `hint ${cls}`;
+    }
 
     function render() {
       const o = sb.ofp, s = latest, v = values();
@@ -730,6 +751,7 @@
         : 'MANUAL: enter PAX, CARGO and FUEL TO LOAD';
       button('load').textContent = `LOAD ${NAMES[source]} VALUES`;
       button('load').disabled = loading || !ready || !s?.valid || !s.onGround || s.gsKt > 1;
+      renderOrigin(s);
       renderComparison(o, s, v);
       renderFlights(o, s);
     }
@@ -743,7 +765,6 @@
       const have = !!s?.valid && Number.isFinite(s.weightKg);
       const gw = have ? s.weightKg : NaN;
       const fuel = have ? (s.fuelKg || 0) : NaN, payload = have ? (s.payloadKg || 0) : NaN;
-      const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
       if (o) {
         const simType = (s?.aircraft || '').trim().toUpperCase();
         // El OEW bueno es el de X-Plane; el de SimBrief es el de su estructura y

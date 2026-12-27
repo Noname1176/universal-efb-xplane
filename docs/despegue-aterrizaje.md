@@ -81,6 +81,12 @@ depósitos.
 - Un segundo después se lee lo que hay de verdad y se avisa si no coincide:
   algunos aviones llevan su propia carga y pueden deshacer la nuestra.
 - Ruta: `POST /api/load?payloadKg=&fuelKg=` con la cabecera `X-EFB`.
+- La tablet propia de algunos aviones (LOAD PLANE en la del E195 de X-Crafts)
+  escribe en el mismo sitio y manda la última que se pulsa. Debajo del botón se
+  dice quién ha puesto la carga que hay: este EFB, otro programa después de
+  cargar (con la diferencia en kg) o nadie desde aquí. El plugin recuerda lo que
+  cargó (`ownPayloadKg`) hasta que se vuelve a cargar el avión en X-Plane. El
+  combustible no se vigila, porque baja solo al gastarlo.
 
 **SimBrief**: se escribe una vez el usuario o el Pilot ID y se pulsa «Load OFP».
 La tablet descarga el último OFP directamente de SimBrief (necesita internet) y lo

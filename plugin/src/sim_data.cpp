@@ -146,6 +146,7 @@ LoadPhase g_load_phase = LoadPhase::Idle;
 double g_load_payload = 0.0, g_load_fuel = 0.0;
 Clock::time_point g_load_written;
 LoadResult g_load_result;
+double g_own_payload = kNaN;  // main thread only
 
 LoadResult write_load(const SimSnapshot &s, double payload, double fuel) {
     LoadResult r;
@@ -195,6 +196,7 @@ void load_step(const SimSnapshot &s) {
         g_load_result = write_load(s, g_load_payload, g_load_fuel);
         g_load_written = Clock::now();
         g_load_phase = g_load_result.error.empty() ? LoadPhase::Written : LoadPhase::Done;
+        if (g_load_phase == LoadPhase::Written) g_own_payload = g_load_payload;
     } else if (g_load_phase == LoadPhase::Written && Clock::now() - g_load_written >= kSettle) {
         g_load_result.payload_kg = s.payload_kg;
         g_load_result.fuel_kg = s.fuel_kg;
@@ -231,6 +233,8 @@ LoadResult sim_load(double payload_kg, double fuel_kg) {
     g_load_phase = LoadPhase::Idle;  // also drops a request nobody carried out
     return r;
 }
+
+void sim_data_aircraft_loaded() { g_own_payload = kNaN; }
 
 void sim_data_init() {
     g_refs.sim_time = find_ref("sim/time/total_running_time_sec");
@@ -305,6 +309,7 @@ void sim_data_update() {
     s.weight_kg = read(g_refs.weight, 0.0);
     s.fuel_kg = read(g_refs.fuel);
     s.payload_kg = read(g_refs.payload);
+    s.own_payload_kg = g_own_payload;  // before load_step, so both change in the same update
     s.cg_mac_pct = read(g_refs.cg_mac);
     if (!(s.cg_mac_pct > 0.0 && s.cg_mac_pct < 60.0)) s.cg_mac_pct = kNaN;
     s.on_ground = read(g_refs.on_ground, 0.0) != 0.0;
@@ -399,9 +404,10 @@ std::string to_json(const SimSnapshot &s) {
     num("hdgMag", s.heading_mag_deg, 1);
     num("hdgTrue", s.heading_true_deg, 1);
     num("vsFpm", s.vs_fpm, 0);
-    num("weightKg", s.weight_kg, 0);
+    num("weightKg", s.weight_kg, 1);  // decimals: tablets subtract these to get the OEW
     num("fuelKg", s.fuel_kg, 2);  // decimals: tablets measure the burn from it
-    num("payloadKg", s.payload_kg, 0);
+    num("payloadKg", s.payload_kg, 1);
+    num("ownPayloadKg", s.own_payload_kg, 1);
     num("cgMac", s.cg_mac_pct, 1);
     out += ",\"onGround\":";
     out += s.on_ground ? "true" : "false";

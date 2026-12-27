@@ -82,4 +82,7 @@ PLUGIN_API void XPluginDisable() {
     log("stopped");
 }
 
-PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int, void *) {}
+PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
+    // param is the aircraft's index; 0 is the user's.
+    if (message == XPLM_MSG_PLANE_LOADED && param == nullptr) efb::sim_data_aircraft_loaded();
+}
