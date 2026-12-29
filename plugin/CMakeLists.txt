@@ -61,6 +61,7 @@ add_library(UniversalEFB MODULE
   src/plugin.cpp
   src/sim_data.cpp
   src/flight_log.cpp
+  src/fms_route.cpp
   src/apt_db.cpp
   src/server.cpp)
 

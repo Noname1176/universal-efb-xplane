@@ -479,37 +479,62 @@
     return routeNm < ends ? endsKg * routeNm / ends : endsKg + (routeNm - ends) * l.cruiseKgNm;
   }
 
+  // NM que quedan por la ruta del FMS (GET /api/route) hasta `dest`, o null si no
+  // sirve: sin ruta, a otro aeropuerto o todavía sin la llegada metida, que en
+  // vuelos cortos son muchas millas.
+  function fmsLeftNm(route, lat, lon, dest) {
+    const NEAR_NM = 3, ARRIVAL_NM = 15;
+    if (!route || !dest || !(route.next >= 0)) return null;
+    const away = route.legs.map((l) => (Number.isFinite(l.lat) && Number.isFinite(l.lon)
+      ? distanceNm(l.lat, l.lon, dest.lat, dest.lon) : NaN));
+    // Se cuenta hasta la pista: detrás van los puntos de la frustrada.
+    let end = away.findIndex((d, i) => i >= route.next && d < NEAR_NM);
+    if (end < 0) end = away.length - 1;
+    if (!(away[end] < NEAR_NM)) return null;
+    if (!away.some((d, i) => i > 0 && i < end && d < ARRIVAL_NM && d >= NEAR_NM)) return null;
+    let nm = 0, at = { lat, lon };
+    for (const l of route.legs.slice(route.next, end + 1)) {
+      if (!Number.isFinite(l.lat) || !Number.isFinite(l.lon)) continue;
+      nm += distanceNm(at.lat, at.lon, l.lat, l.lon);
+      at = l;
+    }
+    return nm;
+  }
+
   // Combustible que quedará al aterrizar y de dónde sale el dato.
   // q: fuelKg, onGround, elevFt, destElevFt, distNm (en línea recta al destino),
   // cruise (de burnMeter), learned (de flights.js), tripKg y tripByPilot (si lo
   // ha escrito el piloto), taxiKg, gcNm y routeNm (del OFP: línea recta y ruta) y
-  // flownNm y takeoffFuelKg (del plugin, desde el despegue).
+  // flownNm y takeoffFuelKg (del plugin, desde el despegue). Con fmsNm (lo que
+  // queda por la ruta del FMS) no hacen falta ni la ruta del OFP ni el rodeo medio.
   function landingFuel(q) {
     const at = (kg, source) => ({ kg: Math.max(0, kg), source, short: kg < 0 });
     // El TRIP FUEL que escribe el piloto manda; si no, lo que gastó este avión en
     // sus vuelos; y si no hay ninguno, el de SimBrief.
+    const byFms = q.fmsNm > 0;
+    const planNm = byFms ? q.fmsNm + (q.onGround ? 0 : q.flownNm || 0) : q.routeNm;
     const trip = (directNm) => {
-      const routeNm = q.routeNm > 0 ? q.routeNm : directNm;
-      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm, q.gcNm > 0 ? q.gcNm : q.onGround ? q.distNm : NaN), 'flown'];
+      const routeNm = planNm > 0 ? planNm : directNm;
+      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm, byFms ? NaN : q.gcNm > 0 ? q.gcNm : q.onGround ? q.distNm : NaN), 'flown'];
       return [q.tripKg, 'plan'];
     };
     if (q.onGround) {
       if (q.distNm < 5) return at(q.fuelKg, 'arrived');
       const [tripKg, source] = trip(q.distNm * 1.1);
-      return tripKg > 0 ? at(q.fuelKg - (q.taxiKg || 0) - tripKg, source) : at(q.fuelKg, 'none');
+      return tripKg > 0 ? at(q.fuelKg - (q.learned?.taxiKg ?? q.taxiKg ?? 0) - tripKg, source) : at(q.fuelKg, 'none');
     }
     if (!Number.isFinite(q.distNm)) return at(q.fuelKg, 'none');
     // Lo que queda de ruta. En línea recta se queda corto: no cuenta el rodeo de
     // la llegada, que en LEMD-LEBL son más de 50 NM.
     const factor = q.gcNm > 0 && q.routeNm > q.gcNm ? q.routeNm / q.gcNm : q.gcNm > 0 ? 1 : 1.1;
     // Y si se va alto cerca del aeropuerto, falta al menos lo que cuesta bajar.
-    const leftNm = Math.max(q.routeNm > 0 && Number.isFinite(q.flownNm)
+    const leftNm = Math.max(byFms ? Math.max(q.distNm, q.fmsNm) : q.routeNm > 0 && Number.isFinite(q.flownNm)
       ? Math.max(q.distNm, flownRouteNm(q.learned, q.routeNm, q.gcNm) - q.flownNm)
       : q.distNm * factor, (q.elevFt - (q.destElevFt || 0)) / 1000 * 3);
     if (q.cruise) return at(q.fuelKg - toGoKg(leftNm, q.elevFt, q.cruise, q.learned), 'measured');
     const [tripKg, source] = trip((q.flownNm || 0) + leftNm);
     if (tripKg > 0) {
-      const byDistance = q.routeNm > 0 ? tripKg * Math.min(1, leftNm / q.routeNm) : NaN;
+      const byDistance = planNm > 0 ? tripKg * Math.min(1, leftNm / planNm) : NaN;
       // Subiendo se gasta mucho más por NM: mejor restar lo ya gastado.
       const burned = q.takeoffFuelKg - q.fuelKg;
       if (burned >= 0) return at(q.fuelKg - Math.max(tripKg - burned, (byDistance || 0) / 2), source);
@@ -519,7 +544,7 @@
   }
 
   const api = {
-    distanceNm, burnMeter, landingFuel, tripFromFlights,
+    distanceNm, burnMeter, landingFuel, tripFromFlights, fmsLeftNm,
     pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
     aircraftModel, computeTakeoff, computeLanding, thrustOptions, parseThrust, takeoffTrim,
   };

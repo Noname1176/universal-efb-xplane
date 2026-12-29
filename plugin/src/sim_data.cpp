@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "XPLMDataAccess.h"
+#include "fms_route.h"
 
 namespace efb {
 namespace {
@@ -97,12 +98,16 @@ double wrap360(double deg) {
 // Measured from positions, so it is right with accelerated time and does not
 // depend on a tablet being awake.
 
+}  // namespace
+
 double distance_nm(double lat1, double lon1, double lat2, double lon2) {
     constexpr double r = kPi / 180.0;
     const double a = std::pow(std::sin((lat2 - lat1) * r / 2), 2) +
                      std::cos(lat1 * r) * std::cos(lat2 * r) * std::pow(std::sin((lon2 - lon1) * r / 2), 2);
     return 2.0 * 3440.065 * std::asin(std::min(1.0, std::sqrt(a)));
 }
+
+namespace {
 
 void track_flight(SimSnapshot &s) {
     constexpr double kJumpNm = 5.0;        // moved by the user, not flown
@@ -344,6 +349,8 @@ void sim_data_update() {
 
     track_flight(s);
     load_step(s);
+    fms_route_update(s.sim_time_s);
+    s.fms_left_nm = fms_route_left_nm(s.latitude_deg, s.longitude_deg);
 
     std::lock_guard<std::mutex> lock(g_mutex);
     g_latest = std::move(s);

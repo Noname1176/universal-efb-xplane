@@ -294,6 +294,27 @@ test('combustible al aterrizar con vuelos grabados', () => {
   assert.ok(Math.abs(at({ fuelKg: end + 480 + 40, elevFt: 18000, distNm: 60, flownNm: 180, cruise: { ...air.cruise, nowKgNm: 2 } }) - end) < 120);
 });
 
+test('millas que quedan por la ruta del FMS', () => {
+  const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} / ${b}`);
+  const leg = (id, nmN, nmE) => ({ id, lat: 40 + nmN / 60.04, lon: nmE / (60.04 * Math.cos(40 * Math.PI / 180)) });
+  const dest = { lat: 40, lon: 0 };
+  // Llega por el oeste, da la vuelta por el este y aterriza; detrás, la frustrada.
+  const legs = [leg('ORIG', 0, -200), leg('FIX', 0, -100), { id: 'VECT', lat: null, lon: null }, leg('ABEAM', 8, 0), leg('BASE', 8, 12), leg('RW', 0, 1), leg('MISS', 0, -20)];
+  const left = (next, o) => P.fmsLeftNm({ next, legs }, 40, -150 / (60.04 * Math.cos(40 * Math.PI / 180)), { ...dest, ...o });
+  near(left(1), 50 + Math.hypot(100, 8) + 12 + Math.hypot(8, 11), 1);
+  assert.equal(left(1, { lat: 45 }), null);               // otro aeropuerto
+  assert.equal(left(-1), null);
+  assert.equal(P.fmsLeftNm(null, 40, 0, dest), null);
+  assert.equal(P.fmsLeftNm({ next: 1, legs: [legs[0], legs[1], leg('DEST', 0, 0)] }, 40, -2, dest), null);  // sin la llegada
+  // Con la ruta del FMS manda esa distancia, más corta o más larga que la media.
+  const learned = V.learn([V.summary(flightCsv())]);
+  const q = { fuelKg: 5000, onGround: true, elevFt: 0, distNm: 235, routeNm: 240, gcNm: 235, tripKg: 1200, learned, cruise: null };
+  const base = P.landingFuel(q).kg;
+  near(base - P.landingFuel({ ...q, fmsNm: 270 }).kg, 150, 10);
+  const air = { ...q, onGround: false, fuelKg: 4000, elevFt: 30000, distNm: 135, flownNm: 100, takeoffFuelKg: 5000, cruise: { kgNm: 5, gsKt: 400, elevFt: 30000, nowKgNm: 5 } };
+  near(P.landingFuel({ ...air, fmsNm: 140 }).kg - P.landingFuel({ ...air, fmsNm: 190 }).kg, 250, 10);
+});
+
 test('FMS: páginas por familia, pesos y marcas', () => {
   const to = { icao: 'LEMD', rwy: '36R', zfwKg: 39337, fuelKg: 4880, weightKg: 44217, qnhHpa: 1020, oatC: 8, windDir: 0, windKt: 2, cg: NaN,
     r: { flaps: '2', thrustName: 'TO-1 + FLEX', flexTempC: 57, v1: 138, vr: 143, v2: 147, vfs: 197, trim: null } };
