@@ -166,6 +166,14 @@ bool server_start(const std::string &web_root, int port) {
         else res.status = 404;
     });
 
+    // Maximum landing weights added by the pilot; the official ones are in web/.
+    svr->Get("/api/mlw", [](const httplib::Request &, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        std::string csv;
+        if (mlw_file_read(csv)) res.set_content(csv, "text/csv");
+        else res.status = 404;
+    });
+
     svr->WebSocket("/ws", [](const httplib::Request &, httplib::ws::WebSocket &ws) {
         // Reads wait at most kPushInterval. After each read we push the
         // simulator state if it is due, and any pilot inputs this tablet has

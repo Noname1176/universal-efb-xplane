@@ -126,15 +126,58 @@ SEL TEMP en Boeing, TEMP SELECT en el resto); con empuje completo no sale.
 
 ## Combustible al aterrizar y LW
 
-LW = ZFW + LANDING FUEL, que se estima así:
+LANDING enseña dos pesos, y dos botones dicen con cuál se calculan las velocidades
+y la pista:
 
-- **En tierra**: FOB − rodaje − combustible de la ruta. El rodaje es el de los
-  vuelos grabados, y si no hay, el del OFP. Manda el TRIP FUEL
-  escrito a mano, si MANUAL está en uso; si no, lo que gastó este avión en sus
-  vuelos grabados; y si no hay ninguno, el TRIP FUEL de SimBrief. Debajo de los
-  pesos pone de dónde sale. A menos de 5 NM del aeropuerto elegido se usa el FOB,
-  porque ya ha llegado.
-- **Subiendo**: FOB − lo que falta por gastar de ese combustible desde el despegue.
+- **ACTUAL LW** = ZFW + FOB: lo que pesa el avión ahora, por si hay que aterrizar
+  ya. Baja con el combustible.
+- **ESTIMATED LW** = ZFW + combustible previsto al llegar al aeropuerto elegido.
+
+En tierra se calcula con ESTIMATED y desde el despegue con ACTUAL. Si el piloto
+pulsa **CALCULATED ACTUAL** o **CALCULATED ESTIMATED**, vale para ese vuelo, en las
+dos tablets. La página FMS pone cuál es: ACTUAL LW o EST LW.
+
+### Peso máximo al aterrizaje (MLW)
+
+X-Plane no lo da de forma fiable, y el de SimBrief depende de la estructura que
+haya escrito cada usuario. Sale de `web/mlw.csv`, 182 tipos de avión con sus
+variantes de peso: certificados de tipo y de ruido de EASA, tablas de variantes de
+peso de Airbus y «Airplane reference code and approach speeds» y «Reference Guide»
+de Boeing. El Cessna 175 es de una ficha de AOPA. Se elige la variante de MTOW más
+parecido al de X-Plane. En DISPATCH se ve de dónde sale y se puede corregir; lo
+escrito se guarda para ese tipo de avión, y al borrarlo vuelve el de la lista.
+
+**Añadir un avión**: se escribe una línea en `X-Plane 12/Output/UniversalEFB/mlw.csv`
+con el Bloc de notas. El plugin crea ese fichero la primera vez, con las
+instrucciones dentro, y no lo toca más, así que no se pierde al actualizar:
+
+```
+ICAO;MODELO;MTOW;MLW;FUENTE
+E195;E195 AR;52290;45800;EASA
+```
+
+ICAO es el código que sale arriba a la derecha en el EFB, y los pesos van en kg. MTOW
+y FUENTE pueden ir vacíos. Un avión con varias variantes lleva una línea para cada
+una. Manda sobre la lista oficial, se vuelve a leer al abrir DISPATCH, y si una línea
+no se entiende, DISPATCH dice cuál. Para que un avión vaya en la lista oficial de
+todos, se añade con el mismo formato en `web/mlw.csv` y se pasa
+`node tools/test-perf.mjs`.
+
+- **En vuelo**, LANDING dice cuánto falta para el MLW o cuánto sobra, hasta qué FOB
+  hay que bajar (MLW − ZFW) y cuánto se tarda en gastarlo al consumo medido en
+  vuelo nivelado (kg por NM × GS, para que no cuente el tiempo acelerado).
+- **En tierra**, DISPATCH compara el combustible previsto al llegar con el alternativo
+  más la reserva final del OFP, y avisa si los vuelos grabados gastan más.
+
+### Cómo se estima el combustible al llegar
+
+- **En tierra**: FOB − rodaje − combustible de la ruta. Manda el TRIP FUEL
+  escrito a mano, si MANUAL está en uso; si no, el TRIP FUEL y el rodaje de SimBrief;
+  y sin plan para ese aeropuerto, lo que gastó este avión en sus vuelos grabados.
+  Debajo de los pesos pone de dónde sale. A menos de 5 NM del aeropuerto elegido se
+  usa el FOB, porque ya ha llegado.
+- **Subiendo**: FOB − lo que falta por gastar del combustible de la ruta desde el
+  despegue. En el aire, los vuelos grabados van antes que SimBrief.
 - **Desde el crucero**: FOB − consumo medido × distancia que queda. El consumo se
   mide en kg por NM, por lo que baja el combustible en crucero nivelado (mínimo
   5 NM, media de 40), así que vale para cualquier avión. No se mide por hora
@@ -278,7 +321,8 @@ entre varias pestañas del navegador como el plugin.
 - Comprobar en X-Plane 12 que el viento, la temperatura y el QNH coinciden con
   los del simulador (algunos datarefs cambiaron de nombre entre XP11 y XP12;
   el plugin prueba varios).
-- Peso máximo al aterrizaje, que X-Plane no da de forma fiable.
+- MLW oficial de Concorde, L-1011, Citation Excel, Hawker 800, ERJ 145XR, DA40, PA-28
+  y otros que aún no están en `web/mlw.csv`.
 - Perfiles con datos reales para los aviones más usados.
 
 ## Posibles mejoras

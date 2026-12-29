@@ -7,6 +7,7 @@
 //   node tools/mock-server.mjs [puerto] --crucero E195 de LEMD a LEBL, a 20x
 //
 // EFB_VUELOS=<carpeta> sirve los flight_*.csv que haya en ella como grabados.
+// EFB_MLW=<fichero> hace de mlw.csv del piloto.
 //
 // Sin dependencias: implementa solo lo mínimo de WebSocket (RFC 6455) para
 // enviar mensajes de texto al navegador.
@@ -23,7 +24,7 @@ const flying = args.includes('--vuelo');
 const cruising = args.includes('--crucero');
 const port = Number(args.find((a) => /^\d+$/.test(a)) ?? 8320);
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.csv': 'text/csv', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 // Aeropuertos de prueba, con el mismo formato que GET /api/airport del plugin.
 const rw = (name, headingTrue, toraM, ldaM = toraM, widthM = 60) => ({ name, headingTrue, toraM, ldaM, widthM, surface: 1 });
@@ -146,6 +147,11 @@ const server = createServer(async (req, res) => {
     const ok = process.env.EFB_VUELOS && /^flight_[\w-]+\.csv$/.test(name);
     res.writeHead(ok ? 200 : 404, { 'Content-Type': 'text/csv' });
     return res.end(ok ? await readFile(join(process.env.EFB_VUELOS, name)) : '');
+  }
+  if (url.pathname === '/api/mlw') {
+    const csv = process.env.EFB_MLW ? await readFile(process.env.EFB_MLW, 'utf8').catch(() => null) : null;
+    res.writeHead(csv === null ? 404 : 200, { 'Content-Type': 'text/csv' });
+    return res.end(csv ?? '');
   }
   const rel = normalize(url.pathname === '/' ? '/index.html' : url.pathname);
   if (rel.includes('..')) { res.writeHead(400); return res.end(); }

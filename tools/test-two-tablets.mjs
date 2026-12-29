@@ -140,6 +140,14 @@ function bench() {
       mark: () => page.evaluate(() => { window.old = true; }),
       isOld: () => page.evaluate(() => window.old === true),
       origin: () => page.textContent('[data-out="load-origin"]'),
+      // Botón marcado en LANDING, MLW y si sobra peso para aterrizar ahora.
+      pickLw: (k) => page.evaluate((k) => document.querySelector(`#view-landing [data-lw="${k}"]`).click(), k),
+      setMlw: (kg) => page.evaluate((kg) => {
+        const el = document.querySelector('[name="mlw"]');
+        el.value = kg; el.dispatchEvent(new Event('change', { bubbles: true }));
+      }, kg),
+      lw: () => page.evaluate(() => [document.querySelector('#view-landing [data-lw][aria-pressed="true"]')?.dataset.lw,
+        document.querySelector('[name="mlw"]').value, document.querySelector('#view-landing [data-out="lw-mlw"]').textContent.includes('OVER')].join(' ')),
       // Aeropuerto, pista y combustible en uso, en pantalla y en lo guardado.
       read: () => page.evaluate((v) => {
         const fuel = v === 'landing' ? 'trip' : 'block';
@@ -309,6 +317,25 @@ const cases = {
     await sleep(6000);
     const note = !same ? 'se recargó sin cambiar de versión' : await a.isOld() ? 'no se recargó' : '';
     return [a, a, 'LEMD 18L 4652', note];
+  },
+  'LW actual o estimado y MLW, iguales en las dos tablets': async ({ sim, tablet }) => {
+    const s = await sim('--crucero'), a = await tablet('landing', { saved: LDG }), b = await tablet('landing');
+    await a.open(s.port); await b.open(s.port);
+    await sleep(2500);
+    let note = '';
+    const look = async (want) => {
+      await sleep(1500);
+      for (const [name, t] of [['A', a], ['B', b]]) {
+        const got = await t.lw();
+        if (got !== want) note ||= `${name}: «${got}» en vez de «${want}»`;
+      }
+    };
+    await look('act 45800 false');
+    await a.pickLw('est'); await b.setMlw('40000');
+    await look('est 40000 true');
+    await a.setMlw('');
+    await look('est 45800 false');
+    return [a, b, 'LEBL 24R 1800', note];
   },
   'OFP con la red lenta y el avión gastando, una sola tablet': async ({ sim, tablet }) => {
     const s = await sim('--crucero');
