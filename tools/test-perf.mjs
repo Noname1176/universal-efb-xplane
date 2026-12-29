@@ -159,6 +159,10 @@ test('E195: V de despegue a menos de 2 kt de los datos de referencia', () => {
   // El mismo despegue con 10 kt de cara (V1 = VR) y con 3 de cola.
   near(45160, 1, 25.0, [140, 140, 143, 199], 0, 10);
   near(45160, 1, 25.0, [136, 140, 143, 199]);
+  near(45137, 1, 24.6, [138, 140, 143, 199], 40, 2);
+  const flex = P.computeTakeoff(m, { oatC: 11, qnhHpa: 1026, windDirTrue: 40, windKt: 2, elevFt: 1998, wet: false,
+    weightKg: 44956, cgMac: 25, flapIndex: 1, thrustMode: '0f', rwy: rwy(3500) });
+  assert.equal(flex.flexTempC, 41);
 });
 
 test('combustible al aterrizar', () => {
@@ -267,6 +271,11 @@ test('vuelos grabados: subida, crucero y llegada', () => {
   assert.equal(l.count, 2);
   near(P.tripFromFlights(l, 240), 40 * 20 + 100 * 5 + 60 * 2 + 40 * 12, 40);
   near(P.tripFromFlights(l, 340) - P.tripFromFlights(l, 240), 500, 25);
+  // Vuelos que dan 90 NM de rodeo: cuentan aunque la ruta del OFP no los tenga.
+  near(l.extraNm, 0, 1);
+  const wide = { ...l, extraNm: 90 };
+  near(P.tripFromFlights(wide, 280, 250) - P.tripFromFlights(l, 280, 250), 60 * 5, 25);
+  assert.equal(P.tripFromFlights(wide, 900, 800), P.tripFromFlights(l, 900, 800));
 });
 
 test('combustible al aterrizar con vuelos grabados', () => {

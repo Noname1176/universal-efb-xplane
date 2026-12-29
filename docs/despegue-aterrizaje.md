@@ -51,7 +51,10 @@ En **Datos del avión** se ven los valores de Plane Maker que usa el cálculo
   cifras de manual del A330, B737, ATR 72 y C172. Solo cuenta la mitad del
   viento de cara y 1,5 veces el de cola.
 - **Empuje reducido** (solo reactores): la temperatura supuesta más alta con
-  la que la pista necesaria todavía cabe, sin bajar más del 25 % de empuje.
+  la que la pista necesaria todavía cabe, sin bajar más del 25 % de empuje. En
+  los E-Jets el tope es más bajo, 14,5 °C por encima de ISA+15: SimBrief da 41 °C
+  en LEMD con 11 °C, sin que cambie con el peso ni con la pista. Solo está
+  contrastado en ese aeropuerto.
 - Flaps y frenada usan los nombres de la cabina en Airbus, B737, otros
   Boeing y Embraer E-Jets (flaps 1, 2 y 4; FLEX); en el resto,
   mínimos/medios/máximos.
@@ -87,6 +90,9 @@ depósitos.
   cargar (con la diferencia en kg) o nadie desde aquí. El plugin recuerda lo que
   cargó (`ownPayloadKg`) hasta que se vuelve a cargar el avión en X-Plane. El
   combustible no se vigila, porque baja solo al gastarlo.
+- Cada cambio de carga en tierra se apunta en
+  `X-Plane 12/Output/UniversalEFB/loads.csv`, con lo que hay en cada una de las 9
+  estaciones (`m_stations`), para saber qué deja cada programa.
 
 **SimBrief**: se escribe una vez el usuario o el Pilot ID y se pulsa «Load OFP».
 La tablet descarga el último OFP directamente de SimBrief (necesita internet) y lo
@@ -134,7 +140,9 @@ LW = ZFW + LANDING FUEL, que se estima así:
   porque con el tiempo acelerado de X-Plane saldría multiplicado.
 - **Distancia que queda**: la ruta del OFP menos lo volado desde el despegue, que
   cuenta el plugin, y nunca menos que la línea recta. Sin OFP de ese destino,
-  línea recta más un 10 %.
+  línea recta más un 10 %. Con vuelos grabados, la ruta total es como poco la
+  línea recta más el rodeo medio de esos vuelos: en LEMD-LEBL el E195 vuela 346 y
+  360 NM, y la ruta del OFP dice 299.
 - **Descenso y llegada, con vuelos grabados**: desde el crucero se cuenta lo que
   gastaron las llegadas anteriores de este avión. Bajando, va dejando paso a lo que
   gasta este vuelo según se acerca a la pista.
@@ -144,17 +152,13 @@ LW = ZFW + LANDING FUEL, que se estima así:
   parte anterior a esas 20 NM se cuenta con lo que se ha gastado de verdad en
   las últimas 10 NM. Si se va alto cerca del aeropuerto, se cuentan al menos
   3 NM por cada 1000 ft.
-- **Comprobado con dos vuelos** LEMD-LEBL del E195 repetidos fila a fila,
-  suponiendo la misma ruta de 321 NM:
-  - 23/12/2026, descenso alto y rápido, tocó con 2820 kg: la previsión desde el
-    crucero hasta la pista va de 175 a 35 kg menos.
-  - 24/12/2026, descenso 50 NM antes de lo necesario y las últimas 55 NM a
-    150 kt, tocó con 1910 kg: 650 kg de más en crucero, 300-460 en el descenso
-    y unos 100 en las últimas 25 NM. Los 150 kt los puso el FMS, así que es la
-    llegada normal de ese avión en automático.
-  - Aprendiendo de ese vuelo, el mismo vuelo sale con 30-120 kg de más hasta el
-    final del crucero y 180-350 bajando. El del 23, que llevaba acelerado el
-    descenso, saldría unos 800 kg por debajo: esas llegadas gastan mucho menos.
+- **Comprobado con dos vuelos** LEMD-LEBL del E195 (24 y 27/12/2026), repetidos
+  fila a fila y aprendiendo cada uno solo del otro. En tierra, el trip fuel sale a
+  50-55 kg del real (2669 y 2723 kg); sin contar el rodeo se quedaba 160 y 290 kg
+  corto, y SimBrief daba 2151 para el segundo. En el aire, el error del
+  combustible al aterrizar queda casi siempre por debajo de 100 kg, con picos de
+  300 al nivelar y de 230 en la aproximación.
+- Un descenso acelerado gasta mucho menos (unos 800 kg en el vuelo del 23/12).
 - Avisa si con esas cifras no llega el combustible.
 - **Registro de vuelo**: el plugin guarda cada vuelo en
   `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
@@ -195,11 +199,10 @@ destino: para el aterrizaje conviene escribir el del ATIS.
 - **E-Jets**: V1, VR, V2, VREF, VAPP y VAC están ajustadas con los datos de un
   E195 (flaps 1, 2, 4, 5 y FULL) y quedan a 2 kt o menos. La frustrada es con
   flaps 2 si se aterriza con 5, y con flaps 4 si se aterriza con FULL.
-- **V1 en los E-Jets**: igual a VR con viento en calma o de cara, y menor con
-  viento de cola (4 kt menos con 3 de cola, 5 como mucho). Sale de cinco puntos
-  del E195, dos de ellos el mismo despegue con 10 kt de cara y con 3 de cola, y
-  del informe de pista de SimBrief, que con 3500 m y calma da V1 = VR. Con más
-  de 3 kt de cola no está contrastado.
+- **V1 en los E-Jets**: baja respecto a VR según el viento. En un E195 a 45,1 t y
+  flaps 2, X-Crafts da 4 kt menos con 3 de cola, 2 con 1,5 de cara y nada con 10
+  de cara; entre medias se va en línea recta, con 5 kt como mucho. SimBrief da
+  siempre V1 = VR. Con más de 3 kt de cola no está contrastado.
 - **VAC** (subida de aproximación, en la frustrada): 1,38 veces la pérdida con
   los flaps de la frustrada en los E-Jets. En el resto, 1,2 veces la pérdida con
   flaps intermedios, sin contrastar con ningún avión. Nunca menos que VREF. En aterrizaje también sale la VFS, al LW.

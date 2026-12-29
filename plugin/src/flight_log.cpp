@@ -1,6 +1,7 @@
 #include "flight_log.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -17,6 +18,7 @@ constexpr double kRowInterval = 5.0;      // seconds between rows
 constexpr double kStoppedToClose = 60.0;  // stopped on the ground: flight over
 constexpr size_t kMaxTaxiRows = 720;      // one hour of taxi before takeoff
 constexpr size_t kMaxListed = 10;
+constexpr double kLoadSettle = 2.0;       // seconds without changes: loading is over
 
 std::string g_folder;
 std::ofstream g_file;
@@ -31,6 +33,13 @@ std::string only_alnum(const std::string &s) {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
     }
     return out;
+}
+
+std::string local_time(const char *format) {
+    const std::time_t now = std::time(nullptr);
+    char text[32] = {};
+    if (const std::tm *t = std::localtime(&now)) std::strftime(text, sizeof(text), format, t);
+    return text;
 }
 
 // flight_2026-12-24_1803_E195.csv: never a path.
@@ -71,10 +80,7 @@ void open_file(const SimSnapshot &s) {
     std::error_code ec;
     const fs::path folder = fs::u8path(g_folder);
     fs::create_directories(folder, ec);
-    const std::time_t now = std::time(nullptr);
-    char stamp[32] = {};
-    if (const std::tm *t = std::localtime(&now)) std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H%M", t);
-    g_file.open(folder / ("flight_" + std::string(stamp) + "_" + only_alnum(s.aircraft_icao) + ".csv"), std::ios::trunc);
+    g_file.open(folder / ("flight_" + local_time("%Y-%m-%d_%H%M") + "_" + only_alnum(s.aircraft_icao) + ".csv"), std::ios::trunc);
     g_file << "time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground,flaps,gear\n";
     for (const auto &r : g_taxi) g_file << r;
     g_taxi.clear();
@@ -103,6 +109,46 @@ void flight_log_update(const SimSnapshot &s) {
         g_taxi.push_back(row(s));
         if (g_taxi.size() > kMaxTaxiRows) g_taxi.pop_front();
     }
+}
+
+void load_log_update(const SimSnapshot &s) {
+    using Load = std::array<double, kStations + 1>;
+    static Load seen{}, written{};
+    static double seen_at = 0.0;
+    if (g_folder.empty() || !s.valid || !s.on_ground) return;
+
+    Load now{};
+    std::copy(s.stations_kg.begin(), s.stations_kg.end(), now.begin());
+    now.back() = std::isfinite(s.payload_kg) ? s.payload_kg : 0.0;
+    const auto same = [&now](const Load &old) {
+        return std::equal(now.begin(), now.end(), old.begin(),
+                          [](double a, double b) { return std::fabs(a - b) <= 1.0; });
+    };
+    // Some aircraft board little by little: wait until it stops changing.
+    if (!same(seen)) {
+        seen = now;
+        seen_at = s.sim_time_s;
+        return;
+    }
+    if (s.sim_time_s - seen_at < kLoadSettle || same(written)) return;
+    written = now;
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path folder = fs::u8path(g_folder), path = folder / "loads.csv";
+    fs::create_directories(folder, ec);
+    const bool is_new = !fs::exists(path, ec);
+    std::ofstream out(path, std::ios::app);
+    if (is_new) out << "date,aircraft,set_by_efb_kg,payload_kg,fuel_kg,weight_kg,cg_mac,s1,s2,s3,s4,s5,s6,s7,s8,s9\n";
+    out << local_time("%Y-%m-%d %H:%M:%S") << ',' << only_alnum(s.aircraft_icao);
+    const auto num = [&out](double v) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.1f", v);
+        out << ',' << (std::isfinite(v) ? buf : "");
+    };
+    for (double v : {s.own_payload_kg, s.payload_kg, s.fuel_kg, s.weight_kg, s.cg_mac_pct}) num(v);
+    for (float v : s.stations_kg) num(v);
+    out << '\n';
 }
 
 std::vector<FlightFile> flight_log_list(const std::string &aircraft_icao) {

@@ -138,9 +138,13 @@
   // E-Jets: ajustado con un E195 en flaps 1 (43,1 t, V2 144), flaps 2
   // (41,3 t, V2 137) y flaps 4 (41,3 t, V2 123).
   const TO_FLAP_FRACTION = { ejet: [0.56, 0.63, 0.89], default: [0.3, 0.5, 0.7] };
-  // Lo máximo que baja V1 respecto a VR con pista de sobra (kt). En un E195 V1 es
-  // igual a VR con viento en calma o de cara, y baja 3 a 5 kt con 3 de cola.
-  const V1_CUT = { ejet: (headKt) => Math.min(5, Math.max(0, -headKt) * 4 / 3), default: () => 8 };
+  // Lo máximo que baja V1 respecto a VR con pista de sobra (kt). En un E195, a
+  // 45,1 t y flaps 2: 4 kt con 3 de cola, 2 con 1,5 de cara y nada con 10 de cara.
+  const V1_CUT = { ejet: (headKt) => Math.min(5, Math.max(0, 2.7 - 0.44 * headKt)), default: () => 8 };
+
+  // Hasta cuántos °C por encima del régimen plano (ISA+15) llega la temperatura
+  // supuesta. E-Jets: SimBrief da 41 °C en LEMD, con cualquier peso y pista.
+  const FLEX_SPAN = { ejet: 14.5, default: 31 };
 
   // Centro de gravedad: adelantado, más carga en la cola y algo más de
   // velocidad de pérdida (~1 % cada 10 % MAC respecto al 25 %).
@@ -238,7 +242,7 @@
     if (wantFlex && run.todr <= tora) {
       const tmin = Math.max(Math.ceil(inp.oatC) + 1, Math.ceil(run.isaC + 15));
       let best = null;
-      for (let t = tmin; t <= run.isaC + 15 + 31; t++) {
+      for (let t = tmin; t <= run.isaC + 15 + (FLEX_SPAN[m.fam] || FLEX_SPAN.default); t++) {
         const r = takeoffRun(m, inp, sp, t);
         if (r.todr > tora || r.fTemp < 0.75) break;
         best = { t, r };
@@ -462,8 +466,15 @@
     return l.toGo[n] + (i - n) * ((l.toGo[n + 1] ?? l.toGo[n]) - l.toGo[n]);
   }
 
+  // NM que se vuelan de verdad: la ruta del OFP no cuenta el rodeo de la llegada,
+  // y los vuelos grabados sí. En LEMD-LEBL son 353 NM y la ruta dice 299.
+  function flownRouteNm(l, routeNm, directNm) {
+    return l && directNm > 0 ? Math.max(routeNm || 0, directNm + (l.extraNm || 0)) : routeNm;
+  }
+
   // Combustible de despegue a toma en una ruta, según los vuelos grabados.
-  function tripFromFlights(l, routeNm) {
+  function tripFromFlights(l, routeNm, directNm) {
+    routeNm = flownRouteNm(l, routeNm, directNm);
     const ends = l.climb.nm + l.arrival.nm, endsKg = l.climb.kg + l.arrival.kg;
     return routeNm < ends ? endsKg * routeNm / ends : endsKg + (routeNm - ends) * l.cruiseKgNm;
   }
@@ -479,7 +490,7 @@
     // sus vuelos; y si no hay ninguno, el de SimBrief.
     const trip = (directNm) => {
       const routeNm = q.routeNm > 0 ? q.routeNm : directNm;
-      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm), 'flown'];
+      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm, q.gcNm > 0 ? q.gcNm : q.onGround ? q.distNm : NaN), 'flown'];
       return [q.tripKg, 'plan'];
     };
     if (q.onGround) {
@@ -493,7 +504,7 @@
     const factor = q.gcNm > 0 && q.routeNm > q.gcNm ? q.routeNm / q.gcNm : q.gcNm > 0 ? 1 : 1.1;
     // Y si se va alto cerca del aeropuerto, falta al menos lo que cuesta bajar.
     const leftNm = Math.max(q.routeNm > 0 && Number.isFinite(q.flownNm)
-      ? Math.max(q.distNm, q.routeNm - q.flownNm)
+      ? Math.max(q.distNm, flownRouteNm(q.learned, q.routeNm, q.gcNm) - q.flownNm)
       : q.distNm * factor, (q.elevFt - (q.destElevFt || 0)) / 1000 * 3);
     if (q.cruise) return at(q.fuelKg - toGoKg(leftNm, q.elevFt, q.cruise, q.learned), 'measured');
     const [tripKg, source] = trip((q.flownNm || 0) + leftNm);

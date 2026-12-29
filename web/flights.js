@@ -56,6 +56,8 @@
       while (flown - air[i].nm >= n * STEP_NM) { toGo.push(air[i].fuel_kg - end.fuel_kg); n++; }
     }
     return {
+      // Lo que se vuela de más sobre la línea recta: salida, ruta y llegada.
+      extraNm: flown - distanceNm(air[0].lat, air[0].lon, end.lat, end.lon),
       climb: between(0, toc),
       cruiseKgNm: cruise.nm >= 10 ? cruise.kg / cruise.nm : NaN,
       arrival: between(tod, air.length - 1),
@@ -76,6 +78,7 @@
     return {
       count: used.length,
       climb: { nm: mean((f) => f.climb.nm), kg: mean((f) => f.climb.kg) },
+      extraNm: mean((f) => f.extraNm),
       cruiseKgNm: mean((f) => f.cruiseKgNm),
       arrival: { nm: mean((f) => f.arrival.nm), kg: mean((f) => f.arrival.kg) },
       stepNm: STEP_NM,

@@ -60,6 +60,7 @@
   $('unit-w').addEventListener('click', () => changeUnits({ w: units.w === 'kg' ? 'lb' : 'kg' }));
   $('unit-p').addEventListener('click', () => changeUnits({ p: units.p === 'hpa' ? 'inhg' : 'hpa' }));
 
+  let pageVersion = '';
   function render(s) {
     latest = s;
     if (s.valid && burn) burn.add(s);
@@ -68,7 +69,12 @@
       return;
     }
     $('aircraft').textContent = s.aircraft || '—';
-    if (s.version) $('version').textContent = s.version;
+    // Plugin nuevo con la página de antes aún abierta: hay que traer la suya.
+    if (s.version) {
+      if (pageVersion && pageVersion !== s.version) { location.reload(); return; }
+      pageVersion = s.version;
+      $('version').textContent = s.version;
+    }
     $('ias').textContent = fmt(s.iasKt);
     $('alt').textContent = fmt(s.altFt);
     // Altitud QNH: la que marcaría el altímetro con el QNH real puesto
@@ -704,7 +710,7 @@
       out('load-info').className = `hint ${cls}`;
     }
     const withUnit = (kg) => `${fmtW(kg)} ${units.w}`;
-    const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmtW(Math.abs(d));
+    const sign = (d) => (Math.abs(wOut(d)) < 0.5 ? '' : d > 0 ? '+' : '−') + fmtW(Math.abs(d));
 
     // Quién ha puesto la carga que tiene el avión. La tablet propia de algunos
     // aviones escribe en el mismo sitio que LOAD AIRCRAFT, y manda la última.
@@ -811,7 +817,7 @@
       }
       const parts = [`${acf}, ${p.count} flight${p.count > 1 ? 's' : ''}: descent and arrival burn ${withUnit(p.arrival.kg)} in ${fmt(p.arrival.nm)} NM.`];
       if (o && o.routeNm > 0) {
-        const trip = P.tripFromFlights(p, o.routeNm);
+        const trip = P.tripFromFlights(p, o.routeNm, o.gcNm);
         parts.push(`Trip fuel for this route: ${withUnit(trip)}. SimBrief: ${withUnit(o.trip)}.`);
         el.classList.toggle('warn', trip > 1.1 * o.trip);
       }
