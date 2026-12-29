@@ -12,6 +12,7 @@
 
 #include "apt_db.h"
 #include "flight_log.h"
+#include "fms_route.h"
 #include "httplib.h"
 #include "sim_data.h"
 
@@ -109,6 +110,11 @@ bool server_start(const std::string &web_root, int port) {
             return;
         }
         res.set_content(to_json(a, dist), "application/json");
+    });
+
+    svr->Get("/api/route", [](const httplib::Request &, httplib::Response &res) {
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(to_json(fms_route_latest()), "application/json");
     });
 
     // Loads the aircraft: POST /api/load?payloadKg=10500&fuelKg=4880. The

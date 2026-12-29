@@ -91,6 +91,7 @@
     $('pos').textContent = `${coord(s.lat, 'N', 'S')}  ${coord(s.lon, 'E', 'W')}`;
     $('ground').textContent = s.onGround ? 'ON GROUND' : 'AIRBORNE';
     flights.onState(s);
+    fmsRoute.onState(s);
     for (const p of inputPages()) {
       try { p.onState(s); } catch (err) { console.error(err); }
     }
@@ -468,12 +469,13 @@
     function landingFuelKg(s) {
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
       const v = dispatch.values();
+      const fmsNm = airport ? P.fmsLeftNm(fmsRoute.data, s.lat, s.lon, airport) : null;
       const r = P.landingFuel({
         fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
         destElevFt: airport?.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
         cruise: burn.cruise(), learned: flights.profile, tripKg: v.trip, tripByPilot: v.tripByPilot,
-        taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm,
+        taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm, fmsNm,
         flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
       });
       const acf = s.aircraft || 'aircraft';
@@ -485,6 +487,7 @@
           flights.profile ? `, and your recorded ${acf} arrivals` : ''}.`,
         none: 'No estimate yet: load the OFP or enter TRIP FUEL on DISPATCH. LW uses the fuel on board.',
       }[r.source];
+      if (fmsNm && ['flown', 'measured'].includes(r.source)) out('ldg-src').textContent += ` ${fmt(fmsNm)} NM to go on the FMS route.`;
       out('ldg-src').classList.toggle('bad', r.short);
       return r.kg;
     }
@@ -892,6 +895,20 @@
   // --- Vuelos grabados -----------------------------------------------------------
   // El plugin guarda cada vuelo en un CSV. De los del avión cargado se saca lo que
   // gasta de verdad, sobre todo en el descenso y la llegada (flights.js).
+  // La ruta que hay en el FMS de X-Plane, para contar las millas que quedan.
+  const fmsRoute = {
+    data: null,
+    at: 0,
+    async onState(s) {
+      if (!s.valid || Date.now() - this.at < 5000) return;
+      this.at = Date.now();
+      try {
+        const res = await fetch('api/route', { cache: 'no-store' });
+        this.data = res.ok ? await res.json() : null;
+      } catch { this.data = null; }
+    },
+  };
+
   const flights = {
     profile: null,
     aircraft: '',

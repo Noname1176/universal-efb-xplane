@@ -128,7 +128,8 @@ SEL TEMP en Boeing, TEMP SELECT en el resto); con empuje completo no sale.
 
 LW = ZFW + LANDING FUEL, que se estima así:
 
-- **En tierra**: FOB − rodaje − combustible de la ruta. Manda el TRIP FUEL
+- **En tierra**: FOB − rodaje − combustible de la ruta. El rodaje es el de los
+  vuelos grabados, y si no hay, el del OFP. Manda el TRIP FUEL
   escrito a mano, si MANUAL está en uso; si no, lo que gastó este avión en sus
   vuelos grabados; y si no hay ninguno, el TRIP FUEL de SimBrief. Debajo de los
   pesos pone de dónde sale. A menos de 5 NM del aeropuerto elegido se usa el FOB,
@@ -138,7 +139,14 @@ LW = ZFW + LANDING FUEL, que se estima así:
   mide en kg por NM, por lo que baja el combustible en crucero nivelado (mínimo
   5 NM, media de 40), así que vale para cualquier avión. No se mide por hora
   porque con el tiempo acelerado de X-Plane saldría multiplicado.
-- **Distancia que queda**: la ruta del OFP menos lo volado desde el despegue, que
+- **Distancia que queda, con la ruta en el FMS**: se suman los tramos que faltan en
+  el FMS de X-Plane (`GET /api/route`) hasta la pista, con la STAR y la aproximación
+  que estén metidas; la frustrada no cuenta. Hace falta que la ruta acabe en el
+  aeropuerto elegido y que tenga algún punto de la llegada a menos de 15 NM. Así no
+  se usa ni la ruta del OFP ni el rodeo medio. Funciona si el avión usa el FMS
+  estándar de X-Plane; si lleva uno propio, la ruta sale vacía. Falta comprobarlo
+  en el E195 de X-Crafts.
+- **Distancia que queda, sin ruta en el FMS**: la ruta del OFP menos lo volado desde el despegue, que
   cuenta el plugin, y nunca menos que la línea recta. Sin OFP de ese destino,
   línea recta más un 10 %. Con vuelos grabados, la ruta total es como poco la
   línea recta más el rodeo medio de esos vuelos: en LEMD-LEBL el E195 vuela 346 y
@@ -162,7 +170,8 @@ LW = ZFW + LANDING FUEL, que se estima así:
 - Avisa si con esas cifras no llega el combustible.
 - **Registro de vuelo**: el plugin guarda cada vuelo en
   `X-Plane 12/Output/UniversalEFB/flight_<fecha>_<avión>.csv`, una fila cada 5 s
-  (posición, altitud, velocidades, combustible, peso, flaps y tren), desde el
+  (posición, altitud, velocidades, combustible, peso, flaps, tren y NM que quedan
+  en el FMS), desde el
   rodaje hasta un minuto después de parar. Parado con los motores en marcha
   también cuenta.
 

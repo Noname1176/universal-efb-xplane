@@ -72,6 +72,7 @@ std::string row(const SimSnapshot &s) {
     num(s.on_ground ? 1 : 0, 0);
     num(s.flaps, 2);
     num(s.gear, 1);
+    num(s.fms_left_nm, 1);
     return out + "\n";
 }
 
@@ -81,7 +82,7 @@ void open_file(const SimSnapshot &s) {
     const fs::path folder = fs::u8path(g_folder);
     fs::create_directories(folder, ec);
     g_file.open(folder / ("flight_" + local_time("%Y-%m-%d_%H%M") + "_" + only_alnum(s.aircraft_icao) + ".csv"), std::ios::trunc);
-    g_file << "time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground,flaps,gear\n";
+    g_file << "time_s,lat,lon,elev_ft,ias_kt,gs_kt,vs_fpm,fuel_kg,weight_kg,on_ground,flaps,gear,fms_nm\n";
     for (const auto &r : g_taxi) g_file << r;
     g_taxi.clear();
 }

@@ -49,6 +49,8 @@ struct SimSnapshot {
     double flown_nm = 0.0;
     double takeoff_fuel_kg = 0.0;
 
+    double fms_left_nm = 0.0;     // along the route in the FMS. NaN without one
+
     // Weather at the aircraft. NaN when the sim does not provide it.
     double oat_c = 0.0;
     double qnh_hpa = 0.0;
@@ -77,6 +79,9 @@ struct LoadResult {
 // Asks the main thread to load the aircraft and waits for the result. Call it
 // from any thread except X-Plane's main one.
 LoadResult sim_load(double payload_kg, double fuel_kg);
+
+// Great-circle distance.
+double distance_nm(double lat1, double lon1, double lat2, double lon2);
 
 // Safe to call from any thread.
 SimSnapshot sim_data_latest();

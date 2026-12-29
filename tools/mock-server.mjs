@@ -114,6 +114,13 @@ const server = createServer(async (req, res) => {
     res.writeHead(error ? 409 : 200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error, limitKg, ...load }));
   }
+  // Ruta del FMS en crucero a LEBL, con llegada, aproximación y frustrada.
+  if (url.pathname === '/api/route') {
+    const legs = cruising ? [['LEMD', 40.4936, -3.5668], ['PINAR', 40.63, -2.6], ['SEGRE', 41.02, -1.0], ['CASPE', 41.27, 0.2], ['', null, null],
+      ['SLL', 41.52, 2.11], ['TEBLA', 41.42, 2.42], ['RW24R', 41.306, 2.094], ['VIBOK', 41.12, 1.75]] : [];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ next: cruising ? 3 : -1, legs: legs.map(([id, lat, lon]) => ({ id, lat, lon })) }));
+  }
   // Solo aquí: imita la tablet propia del avión cambiando la carga.
   if (url.pathname === '/mock/payload' && req.method === 'POST') {
     load.payloadKg = Number(url.searchParams.get('kg'));
