@@ -225,6 +225,8 @@ test('medidor de consumo: kg por NM en crucero, también con el tiempo acelerado
   near(9);
   run(720, 13, { vs: 2200 });
   assert.equal(b.cruise(), null);
+  for (let gs = 340; gs < 440; gs++) run(1, 8, { gs });  // recién nivelado, acelerando
+  assert.equal(b.cruise(), null);
   run(120, 4.3);
   near(4.3);
   run(120, 4.3, { accel: 16 });
@@ -264,6 +266,12 @@ test('vuelos grabados: subida, crucero y llegada', () => {
   near(f.arrival.kg, 40 * 12 + 55 * 2, 15);
   near(f.toGo[4], 20 * 12, 15);          // a 20 NM
   assert.equal(f.fastArrival, false);
+  // Antes de rodar se quita combustible: no cuenta como gastado.
+  const [head, ...rows] = flightCsv().split('\n');
+  const parked = rows.slice(0, 5).map((r) => r.replace(',5000,', ',6550,'));
+  const taxi = V.summary([head, ...rows].join('\n')).taxiKg;
+  assert.ok(parked[0].includes(',6550,'), parked[0]);
+  assert.equal(V.summary([head, ...parked, ...rows.slice(5)].join('\n')).taxiKg, taxi);
   assert.equal(V.summary(flightCsv({ cut: 20 })), null);    // sin aterrizar
   assert.equal(V.summary('time_s,lat\n'), null);
   // El crucero acelerado vale; la llegada acelerada no.

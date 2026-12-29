@@ -418,7 +418,9 @@
         if (s.onGround || dt < 0 || used < 0) reset();
         else if (dt < 30 && nm > 0) push(recent, { nm, used }, NOW_NM);
         if (!s.onGround && dt > 0 && dt < 30 && used >= 0 && nm > 0 && Math.abs(s.vsFpm) < 500 && Math.abs(last.vsFpm) < 500 &&
-          Math.abs(s.elevFt - last.elevFt) < 500 && s.elevFt > 0.8 * top) {
+          Math.abs(s.elevFt - last.elevFt) < 500 && s.elevFt > 0.8 * top &&
+          // Recién nivelado aún acelera, con mucho más empuje que en crucero.
+          Math.abs(s.gsKt - last.gsKt) < 0.4 * dt) {
           // Otro nivel de crucero: se empieza a medir de nuevo.
           if (Math.abs(s.elevFt - level) > 1500) { steps = []; level = s.elevFt; }
           push(steps, { nm, used, gs: s.gsKt }, WINDOW_NM);
