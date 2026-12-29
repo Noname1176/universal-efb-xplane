@@ -31,9 +31,11 @@
     const air = rows.slice(first, last + 2);  // hasta la primera fila en tierra
     const end = air[air.length - 1];
 
-    // Rodaje: lo gastado en tierra desde la última carga de combustible.
+    // Rodaje: lo gastado en tierra desde la última carga de combustible. Cargar
+    // también puede ser quitar: ningún motor gasta un 3 % entre dos filas.
+    const burned = (a, b) => b.fuel_kg <= a.fuel_kg && a.fuel_kg - b.fuel_kg < 0.03 * a.fuel_kg;
     let start = first;
-    while (start > 0 && rows[start - 1].fuel_kg >= rows[start].fuel_kg) start--;
+    while (start > 0 && burned(rows[start - 1], rows[start])) start--;
 
     let flown = 0;
     air[0].nm = 0;

@@ -180,7 +180,8 @@ todos, se añade con el mismo formato en `web/mlw.csv` y se pasa
   despegue. En el aire, los vuelos grabados van antes que SimBrief.
 - **Desde el crucero**: FOB − consumo medido × distancia que queda. El consumo se
   mide en kg por NM, por lo que baja el combustible en crucero nivelado (mínimo
-  5 NM, media de 40), así que vale para cualquier avión. No se mide por hora
+  5 NM, media de 40), así que vale para cualquier avión. Recién nivelado no cuenta
+  hasta que deja de acelerar, porque gasta mucho más. No se mide por hora
   porque con el tiempo acelerado de X-Plane saldría multiplicado.
 - **Distancia que queda, con la ruta en el FMS**: se suman los tramos que faltan en
   el FMS de X-Plane (`GET /api/route`) hasta la pista, con la STAR y la aproximación
@@ -226,6 +227,7 @@ por gastar a cada 5 NM de la pista. Hace la media de los 5 últimos vuelos
 completos. No cuentan los que tienen acelerado el descenso, porque el piloto
 automático no vuela igual la llegada, ni los de menos de 50 NM, los que repostan
 en vuelo o en los que se mueve el avión a otro sitio.
+El rodaje se cuenta desde la última vez que se cargó o se quitó combustible.
 
 ### Clima en vuelo
 
