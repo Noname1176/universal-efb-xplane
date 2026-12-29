@@ -28,4 +28,8 @@ std::vector<FlightFile> flight_log_list(const std::string &aircraft_icao);
 // Reads one of them. False when the name is not one of our files.
 bool flight_log_read(const std::string &name, std::string &csv);
 
+// The pilot's own maximum landing weights, mlw.csv in the same folder. It is
+// created by flight_log_init() with instructions and no aircraft.
+bool mlw_file_read(std::string &csv);
+
 }  // namespace efb

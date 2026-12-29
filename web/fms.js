@@ -85,7 +85,7 @@
       wind(ldg),
       text('FLAPS', ldg.r.flaps),
       text('G/A FLAPS', ldg.r.gaFlaps),
-      weight('LW', ldg.weightKg),
+      weight(ldg.lwMode === 'est' ? 'EST LW' : ldg.lwMode === 'act' ? 'ACTUAL LW' : 'LW', ldg.weightKg),
       int('VREF', ldg.r.vref, 'kt'),
       int('VAPP', ldg.r.vapp, 'kt'),
       ldg.r.vac === null ? null : int('VAC', ldg.r.vac, 'kt'),

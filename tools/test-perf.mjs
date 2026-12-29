@@ -4,6 +4,7 @@
 
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const P = createRequire(import.meta.url)('../web/perf.js');
 
@@ -14,6 +15,7 @@ const rwy = (len) => ({ headingTrue: 0, toraM: len, ldaM: len, surface: 1 });
 
 const F = createRequire(import.meta.url)('../web/fms.js');
 const V = createRequire(import.meta.url)('../web/flights.js');
+const M = createRequire(import.meta.url)('../web/mlw.js');
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
@@ -282,8 +284,11 @@ test('combustible al aterrizar con vuelos grabados', () => {
   const learned = V.learn([V.summary(flightCsv())]);
   const trip = P.tripFromFlights(learned, 240);
   const q = { fuelKg: 5000, onGround: true, elevFt: 0, distNm: 235, routeNm: 240, gcNm: 235, tripKg: 1200, taxiKg: 0, learned, cruise: null };
-  assert.deepEqual([P.landingFuel(q).source, Math.round(P.landingFuel(q).kg)], ['flown', Math.round(5000 - trip)]);
-  // El TRIP FUEL escrito a mano manda; el de SimBrief no.
+  // En tierra manda el plan, y sin plan los vuelos. En el aire, al revés.
+  assert.deepEqual([P.landingFuel(q).source, P.landingFuel(q).kg], ['plan', 3800]);
+  assert.deepEqual([P.landingFuel({ ...q, tripKg: NaN }).source, Math.round(P.landingFuel({ ...q, tripKg: NaN }).kg)], ['flown', Math.round(5000 - trip)]);
+  assert.equal(P.landingFuel({ ...q, onGround: false, elevFt: 9000, flownNm: 15, takeoffFuelKg: 5000, fuelKg: 4700 }).source, 'flown');
+  // El TRIP FUEL escrito a mano manda siempre.
   assert.equal(P.landingFuel({ ...q, tripByPilot: true }).kg, 3800);
   assert.equal(P.landingFuel({ ...q, tripKg: NaN, tripByPilot: true }).source, 'flown');
   // En crucero y bajando, el mismo vuelo se predice a sí mismo.
@@ -308,11 +313,42 @@ test('millas que quedan por la ruta del FMS', () => {
   assert.equal(P.fmsLeftNm({ next: 1, legs: [legs[0], legs[1], leg('DEST', 0, 0)] }, 40, -2, dest), null);  // sin la llegada
   // Con la ruta del FMS manda esa distancia, más corta o más larga que la media.
   const learned = V.learn([V.summary(flightCsv())]);
-  const q = { fuelKg: 5000, onGround: true, elevFt: 0, distNm: 235, routeNm: 240, gcNm: 235, tripKg: 1200, learned, cruise: null };
+  const q = { fuelKg: 5000, onGround: true, elevFt: 0, distNm: 235, routeNm: 240, gcNm: 235, tripKg: NaN, learned, cruise: null };
   const base = P.landingFuel(q).kg;
   near(base - P.landingFuel({ ...q, fmsNm: 270 }).kg, 150, 10);
   const air = { ...q, onGround: false, fuelKg: 4000, elevFt: 30000, distNm: 135, flownNm: 100, takeoffFuelKg: 5000, cruise: { kgNm: 5, gsKt: 400, elevFt: 30000, nowKgNm: 5 } };
   near(P.landingFuel({ ...air, fmsNm: 140 }).kg - P.landingFuel({ ...air, fmsNm: 190 }).kg, 250, 10);
+});
+
+test('MLW: lista oficial y la del piloto', () => {
+  const list = M.parse(readFileSync(new URL('../web/mlw.csv', import.meta.url), 'utf8'));
+  assert.deepEqual(list.bad, []);
+  assert.ok(Object.keys(list.types).length > 150);
+  for (const [icao, variants] of Object.entries(list.types)) for (const v of variants) {
+    assert.ok(v.model && v.source && (v.mtow === 0 || v.mlw > 0.6 * v.mtow), icao);
+  }
+  const kg = (icao, mtow, own) => M.find(icao, mtow, list, own)?.kg;
+  assert.equal(kg('E195', 52290), 45800);               // AR
+  assert.equal(kg('E195', 50790), 45000);               // LR
+  assert.equal(kg('A333', 233000), 187000);
+  assert.equal(kg('B739', 85139), 71350);
+  assert.equal(kg('b738 ', 79016), 66361);
+  assert.equal(kg('C172', 1156.6), 1157);               // igual que el MTOW
+  assert.equal(kg('E195', 80000), undefined);           // otro avión con ese código
+  assert.equal(kg('ZZZZ', 50000), undefined);
+  // Lo que añade el piloto, tal como lo dejan el Bloc de notas y Excel.
+  const own = M.parse('\uFEFF# notas;;;;\r\nICAO;MODELO;MTOW;MLW;FUENTE\r\nzzzz;Mi avión;;45.800;\r\n"E195";"E195 propio";52290;45000 kg;Manual;\r\n;;;;\r\nMALA;x;1000;2000;\r\nMALA;x;1000;;');
+  assert.deepEqual(own.bad, [6, 7]);
+  assert.equal(kg('ZZZZ', 50000, own), 45800);
+  assert.deepEqual(M.find('E195', 52290, list, own), { kg: 45000, model: 'E195 propio', source: 'Manual', own: true });
+  assert.equal(kg('A333', 233000, own), 187000);
+});
+
+test('aterrizar ahora: lo que sobra para el MLW', () => {
+  const over = P.landNow({ zfwKg: 42000, fuelKg: 6000, mlwKg: 45800, kgPerHour: 2200 });
+  assert.deepEqual([over.overKg, over.maxFuelKg, Math.round(over.minutes)], [2200, 3800, 60]);
+  assert.ok(Number.isNaN(P.landNow({ zfwKg: 40000, fuelKg: 2000, mlwKg: 45800, kgPerHour: 2200 }).minutes));
+  assert.equal(P.landNow({ zfwKg: 40000, fuelKg: 2000, mlwKg: NaN }), null);
 });
 
 test('FMS: páginas por familia, pesos y marcas', () => {

@@ -20,6 +20,27 @@ constexpr size_t kMaxTaxiRows = 720;      // one hour of taxi before takeoff
 constexpr size_t kMaxListed = 10;
 constexpr double kLoadSettle = 2.0;       // seconds without changes: loading is over
 
+// Without accents, so that any editor shows it right.
+const char *const kMlwTemplate =
+    "# Tus pesos maximos al aterrizaje (MLW) para el EFB.\r\n"
+    "#\r\n"
+    "# Para anadir un avion, abre este fichero con el Bloc de notas, escribe al final\r\n"
+    "# una linea como la del ejemplo, sin la almohadilla, y guarda:\r\n"
+    "#\r\n"
+    "#   ICAO;MODELO;MTOW;MLW;FUENTE\r\n"
+    "#   E195;E195 AR;52290;45800;EASA\r\n"
+    "#\r\n"
+    "# ICAO    codigo del avion, el que sale arriba a la derecha en el EFB\r\n"
+    "# MODELO  el nombre que quieras\r\n"
+    "# MTOW    peso maximo al despegue, en kg. Si no lo sabes, dejalo vacio\r\n"
+    "# MLW     peso maximo al aterrizaje, en kg\r\n"
+    "# FUENTE  de donde has sacado el dato. Puede ir vacio\r\n"
+    "#\r\n"
+    "# Si un avion tiene varias variantes, pon una linea para cada una: el EFB usa la de\r\n"
+    "# MTOW mas parecido al de X-Plane. Lo que pongas aqui manda sobre la lista oficial\r\n"
+    "# y no se pierde al actualizar el plugin. Para verlo en la tablet, abre DISPATCH.\r\n"
+    "\r\n";
+
 std::string g_folder;
 std::ofstream g_file;
 std::deque<std::string> g_taxi;  // rows kept until the aircraft takes off
@@ -89,7 +110,15 @@ void open_file(const SimSnapshot &s) {
 
 }  // namespace
 
-void flight_log_init(const std::string &folder) { g_folder = folder; }
+void flight_log_init(const std::string &folder) {
+    namespace fs = std::filesystem;
+    g_folder = folder;
+    std::error_code ec;
+    const fs::path dir = fs::u8path(folder), path = dir / "mlw.csv";
+    fs::create_directories(dir, ec);
+    if (fs::exists(path, ec) || ec) return;  // the pilot's: never overwritten
+    std::ofstream(path, std::ios::binary) << kMlwTemplate;
+}
 
 void flight_log_update(const SimSnapshot &s) {
     if (g_folder.empty() || !s.valid) return;
@@ -174,6 +203,13 @@ std::vector<FlightFile> flight_log_list(const std::string &aircraft_icao) {
 bool flight_log_read(const std::string &name, std::string &csv) {
     if (!is_flight_name(name)) return false;
     std::ifstream in(std::filesystem::u8path(g_folder) / name, std::ios::binary);
+    if (!in) return false;
+    csv.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return true;
+}
+
+bool mlw_file_read(std::string &csv) {
+    std::ifstream in(std::filesystem::u8path(g_folder) / "mlw.csv", std::ios::binary);
     if (!in) return false;
     csv.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     return true;

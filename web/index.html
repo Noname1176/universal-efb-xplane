@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
   <header>
@@ -96,6 +96,19 @@
             <ul class="warnings" data-out="ofp-warn"></ul>
           </fieldset>
           <fieldset>
+            <legend>Landing check</legend>
+            <div class="ldg-check">
+            <div class="row pairs">
+              <label><span>MLW (<span data-unit="w">kg</span>)</span><input name="mlw" type="number" inputmode="numeric" min="0"></label>
+              <label><span>EST. LW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="est-lw">—</output></label>
+            </div>
+            <div>
+              <p class="hint" data-out="mlw-src"></p>
+              <p class="hint" data-out="fuel-check"></p>
+            </div>
+            </div>
+          </fieldset>
+          <fieldset>
             <legend>Recorded flights</legend>
             <p class="hint" data-out="flights"></p>
           </fieldset>
@@ -145,10 +158,17 @@
             <legend>Aircraft weights</legend>
             <div class="row pairs">
               <label><span>ZFW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="zfw">—</output></label>
-              <label><span><span data-out="fuel-label">FOB</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="fuel">—</output></label>
-              <label><span><span data-out="tow-label">TOW</span> (<span data-unit="w">kg</span>)</span><output class="sum" data-out="tow">—</output></label>
+              <label><span>FOB (<span data-unit="w">kg</span>)</span><output class="sum" data-out="fuel">—</output></label>
+              <label data-only="takeoff"><span>TOW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="tow">—</output></label>
               <label data-only="takeoff">CG (% MAC)<output class="sum" data-out="cg">—</output></label>
             </div>
+            <div class="row pairs lw" data-only="landing">
+              <label><span>ACTUAL LW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="lw-act">—</output></label>
+              <label><span>ESTIMATED LW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="lw-est">—</output></label>
+              <button type="button" data-lw="act" aria-pressed="false">CALCULATED ACTUAL</button>
+              <button type="button" data-lw="est" aria-pressed="false">CALCULATED ESTIMATED</button>
+            </div>
+            <p class="hint" data-only="landing" data-out="lw-mlw"></p>
             <p class="hint" data-only="landing" data-out="ldg-src"></p>
           </fieldset>
 
@@ -191,9 +211,10 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=32"></script>
-  <script src="flights.js?v=32"></script>
-  <script src="fms.js?v=32"></script>
-  <script src="app.js?v=32"></script>
+  <script src="perf.js?v=33"></script>
+  <script src="flights.js?v=33"></script>
+  <script src="mlw.js?v=33"></script>
+  <script src="fms.js?v=33"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>

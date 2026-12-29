@@ -397,7 +397,7 @@
   // vuelo: subiendo, bajando o en la aproximación el gasto es muy distinto.
   function burnMeter() {
     const WINDOW_NM = 40, NOW_NM = 10, MIN_NM = 5;
-    let last = null, steps = [], recent = [], aircraft = null, top = 0, level = 0, value = null;
+    let last = null, steps = [], recent = [], aircraft = null, top = 0, level = 0, value = null, gs = 0;
     const reset = () => { steps = []; recent = []; value = null; top = 0; };
     const sum = (list, k) => list.reduce((t, x) => t + x[k], 0);
     // Se queda con los últimos `nm` recorridos.
@@ -412,6 +412,7 @@
         if (!last) { last = s; return; }
         const dt = s.simTime - last.simTime;
         if (dt >= 0 && dt < 5) return;
+        gs = s.gsKt;
         const used = last.fuelKg - s.fuelKg;
         const nm = distanceNm(last.lat, last.lon, s.lat, s.lon);
         if (s.onGround || dt < 0 || used < 0) reset();
@@ -433,6 +434,13 @@
       // { kgNm, gsKt, elevFt } en crucero y nowKgNm, el consumo de las últimas
       // 10 NM; null si aún no hay medida de crucero.
       cruise: () => value && { ...value, nowKgNm: sum(recent, 'used') / sum(recent, 'nm') },
+      // kg por hora en vuelo nivelado y, mientras no se haya medido, el de ahora.
+      // Sale de los kg por NM para que no lo multiplique el tiempo acelerado.
+      kgPerHour() {
+        if (value) return value.kgNm * value.gsKt;
+        const nm = sum(recent, 'nm');
+        return nm >= 2 ? sum(recent, 'used') / nm * gs : NaN;
+      },
     };
   }
 
@@ -509,19 +517,21 @@
   // queda por la ruta del FMS) no hacen falta ni la ruta del OFP ni el rodeo medio.
   function landingFuel(q) {
     const at = (kg, source) => ({ kg: Math.max(0, kg), source, short: kg < 0 });
-    // El TRIP FUEL que escribe el piloto manda; si no, lo que gastó este avión en
-    // sus vuelos; y si no hay ninguno, el de SimBrief.
+    // El TRIP FUEL que escribe el piloto manda. Antes de salir vale luego el del
+    // plan, que es con lo que se decide el combustible; en el aire, primero lo que
+    // gastó este avión en sus vuelos.
     const byFms = q.fmsNm > 0;
     const planNm = byFms ? q.fmsNm + (q.onGround ? 0 : q.flownNm || 0) : q.routeNm;
     const trip = (directNm) => {
       const routeNm = planNm > 0 ? planNm : directNm;
-      if (q.learned && routeNm > 0 && !(q.tripByPilot && q.tripKg > 0)) return [tripFromFlights(q.learned, routeNm, byFms ? NaN : q.gcNm > 0 ? q.gcNm : q.onGround ? q.distNm : NaN), 'flown'];
+      if (q.learned && routeNm > 0 && !(q.tripKg > 0 && (q.tripByPilot || q.onGround))) return [tripFromFlights(q.learned, routeNm, byFms ? NaN : q.gcNm > 0 ? q.gcNm : q.onGround ? q.distNm : NaN), 'flown'];
       return [q.tripKg, 'plan'];
     };
     if (q.onGround) {
       if (q.distNm < 5) return at(q.fuelKg, 'arrived');
       const [tripKg, source] = trip(q.distNm * 1.1);
-      return tripKg > 0 ? at(q.fuelKg - (q.learned?.taxiKg ?? q.taxiKg ?? 0) - tripKg, source) : at(q.fuelKg, 'none');
+      const taxiKg = [source === 'plan' ? q.taxiKg : NaN, q.learned?.taxiKg, q.taxiKg].find((x) => Number.isFinite(x)) ?? 0;
+      return tripKg > 0 ? at(q.fuelKg - taxiKg - tripKg, source) : at(q.fuelKg, 'none');
     }
     if (!Number.isFinite(q.distNm)) return at(q.fuelKg, 'none');
     // Lo que queda de ruta. En línea recta se queda corto: no cuenta el rodeo de
@@ -543,8 +553,20 @@
     return at(q.fuelKg, 'none');
   }
 
+  // Aterrizar ahora mismo: cuánto pesa de más para el MLW, con cuánto combustible
+  // ya se puede y cuánto se tarda en gastar lo que sobra.
+  function landNow({ zfwKg, fuelKg, mlwKg, kgPerHour }) {
+    if (!(mlwKg > 0) || !Number.isFinite(zfwKg + fuelKg)) return null;
+    const overKg = zfwKg + fuelKg - mlwKg;
+    return {
+      overKg,
+      maxFuelKg: mlwKg - zfwKg,  // negativo: ni con los depósitos vacíos
+      minutes: overKg > 0 && kgPerHour > 100 ? overKg / kgPerHour * 60 : NaN,
+    };
+  }
+
   const api = {
-    distanceNm, burnMeter, landingFuel, tripFromFlights, fmsLeftNm,
+    distanceNm, burnMeter, landingFuel, landNow, tripFromFlights, fmsLeftNm,
     pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
     aircraftModel, computeTakeoff, computeLanding, thrustOptions, parseThrust, takeoffTrim,
   };

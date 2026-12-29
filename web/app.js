@@ -110,7 +110,12 @@
     renderFms();
     fitView();
   }
-  for (const t of tabs) t.addEventListener('click', () => showView(t.dataset.view));
+  for (const t of tabs) {
+    t.addEventListener('click', () => {
+      showView(t.dataset.view);
+      if (t.dataset.view === 'dispatch') mlwLists.load();
+    });
+  }
 
   // Agranda la letra de la pestaña abierta (--k en style.css) hasta llenar la
   // pantalla sin desplazarse ni cortar nada. En un móvil no: ahí se desplaza.
@@ -329,6 +334,10 @@
     }
     // El clima sigue al simulador hasta que el piloto lo cambia a mano.
     const follow = { wx: saved.followWx ?? true };
+    // LANDING: con qué peso se calcula, si el piloto lo ha elegido: 'act' o 'est'.
+    // Solo vale para ese vuelo; si no, lo decide la fase (landingWeights).
+    let lwPick = saved.lwPick ?? null;
+    let lw = null;
 
     const FIELDS = ['icao', 'rwy', 'wet', 'windDir', 'windKt', 'oat', 'qnh', 'flaps', 'thrust', 'brake'];
 
@@ -345,6 +354,7 @@
         else v[k] = f[k].value;
       }
       v.followWx = follow.wx;
+      if (!isTo) v.lwPick = lwPick;
       return v;
     }
 
@@ -357,6 +367,7 @@
         f[k].value = toUi(k, data[k]);
       }
       if (typeof data.followWx === 'boolean') follow.wx = data.followWx;
+      if (data.lwPick !== undefined) lwPick = data.lwPick;
       showFollow();
       store.set(saveKey(kind), { ...collect(), ...data });
       if (icaoChanged && data.icao) {
@@ -378,9 +389,6 @@
       out('wx-src').textContent = follow.wx ? 'Following sim weather.' : 'Weather entered manually.';
     }
     showFollow();
-
-    out('tow-label').textContent = isTo ? 'TOW' : 'LW';
-    out('fuel-label').textContent = isTo ? 'FOB' : 'LDG FUEL';
 
     // Copia del simulador lo que siga enlazado. Devuelve true si cambió algo.
     function syncFromSim(s) {
@@ -465,31 +473,82 @@
       f.rwy.value = best.name;
     }
 
+    // ACTUAL LW es lo que pesa ahora: con lo que se aterrizaría en este momento.
+    // ESTIMATED LW es lo previsto al llegar al aeropuerto elegido. En tierra se
+    // calcula con el previsto; desde el despegue, con el de ahora, si el piloto no
+    // elige otra cosa.
+    function landingWeights(s, zfw) {
+      const { r, flown } = landingFuel(s);
+      const estFuelKg = r.source === 'none' ? NaN : r.kg;
+      const key = s.onGround ? `gnd/${airport?.icao}` : `air/${Math.round(s.takeoffFuelKg)}`;
+      const picked = lwPick?.key === key ? lwPick.mode : '';
+      const mode = !Number.isFinite(estFuelKg) ? 'act' : picked || (s.onGround ? 'est' : 'act');
+      const mlwKg = dispatch.mlw(s);
+      const now = P.landNow({ zfwKg: zfw, fuelKg: s.fuelKg || 0, mlwKg, kgPerHour: burn.kgPerHour() });
+      return { key, mode, estFuelKg, estKg: zfw + estFuelKg, short: r.short, arrived: r.source === 'arrived', flown, mlwKg, now, icao: airport?.icao, onGround: s.onGround };
+    }
+
+    function showLandingWeights(zfw) {
+      const s = latest;
+      out('lw-act').textContent = fmtW(s?.valid ? zfw + (s.fuelKg || 0) : NaN);
+      out('lw-est').textContent = fmtW(lw?.estKg);
+      for (const k of ['act', 'est']) {
+        const b = root.querySelector(`[data-lw="${k}"]`);
+        b.setAttribute('aria-pressed', String(lw?.mode === k));
+        b.disabled = k === 'est' && !Number.isFinite(lw?.estKg);
+        out(`lw-${k}`).classList.toggle('off', !!lw && lw.mode !== k);
+      }
+      const el = out('lw-mlw');
+      const [text, cls] = !lw ? ['', ''] : mlwText(lw);
+      el.textContent = text;
+      el.className = `hint ${cls}`;
+    }
+
+    // Lo que sobra o falta para el peso máximo al aterrizaje.
+    function mlwText({ now, mlwKg, estKg, onGround }) {
+      const kg = (v) => `${fmtW(v)} ${units.w}`;
+      if (!now) return ['No MLW for this aircraft: enter it on DISPATCH.', 'warn'];
+      const estOver = estKg - mlwKg;
+      if (onGround) {
+        if (!Number.isFinite(estOver)) return [`MLW ${kg(mlwKg)}.`, ''];
+        return estOver > 0 ? [`ESTIMATED LW is ${kg(estOver)} OVER the MLW (${kg(mlwKg)}).`, 'bad'] : [`ESTIMATED LW is ${kg(-estOver)} below the MLW (${kg(mlwKg)}).`, 'good'];
+      }
+      if (now.overKg <= 0) return [`LANDING NOW: OK, ${kg(-now.overKg)} below the MLW (${kg(mlwKg)}).`, 'good'];
+      if (now.maxFuelKg < 0) return [`LANDING NOW: ${kg(now.overKg)} OVER the MLW, even with no fuel.`, 'bad'];
+      const time = Number.isFinite(now.minutes) ? `, about ${fmt(Math.max(1, now.minutes))} min of level flight` : '';
+      return [`LANDING NOW: ${kg(now.overKg)} OVER the MLW (${kg(mlwKg)}). Burn or dump down to FOB ${kg(now.maxFuelKg)}${time}.${
+        estOver > 0 ? ` ESTIMATED LW is also ${kg(estOver)} over.` : ''}`, 'bad'];
+    }
+
     // Combustible previsto al aterrizar en el aeropuerto elegido.
-    function landingFuelKg(s) {
+    function landingFuel(s) {
       const o = sb.ofp && sb.ofp.dest === airport?.icao ? sb.ofp : null;
       const v = dispatch.values();
       const fmsNm = airport ? P.fmsLeftNm(fmsRoute.data, s.lat, s.lon, airport) : null;
-      const r = P.landingFuel({
+      const q = {
         fuelKg: s.fuelKg, onGround: s.onGround, elevFt: s.elevFt,
         destElevFt: airport?.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
-        cruise: burn.cruise(), learned: flights.profile, tripKg: v.trip, tripByPilot: v.tripByPilot,
+        cruise: burn.cruise(), learned: flights.profile, tripKg: v.tripByPilot || o ? v.trip : NaN, tripByPilot: v.tripByPilot,
         taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm, fmsNm,
         flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
-      });
+      };
+      const r = P.landingFuel(q);
+      // Antes de salir, lo que quedaría si se gasta como en los vuelos grabados.
+      const flown = s.onGround && r.source === 'plan' && !v.tripByPilot && q.learned ? P.landingFuel({ ...q, tripKg: NaN, taxiKg: NaN }) : null;
+      const left = `Est. landing fuel ${fmtW(r.kg)} ${units.w}, `;
       const acf = s.aircraft || 'aircraft';
       out('ldg-src').textContent = r.short ? 'NOT ENOUGH FUEL to reach this airport with these figures.' : {
         arrived: 'At this airport: using the fuel on board.',
-        plan: `Estimated from the ${v.tripByPilot ? 'MANUAL' : 'SIMBRIEF'} trip fuel.`,
-        flown: `Estimated from your recorded ${acf} flights.`,
-        measured: `Estimated from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM${
+        plan: `${left}from the ${v.tripByPilot ? 'MANUAL' : 'SIMBRIEF'} trip fuel.`,
+        flown: `${left}from your recorded ${acf} flights.`,
+        measured: `${left}from the measured cruise burn, ${fmt(wOut(burn.cruise()?.kgNm), 1)} ${units.w}/NM${
           flights.profile ? `, and your recorded ${acf} arrivals` : ''}.`,
-        none: 'No estimate yet: load the OFP or enter TRIP FUEL on DISPATCH. LW uses the fuel on board.',
+        none: 'No estimate yet: load the OFP or enter TRIP FUEL on DISPATCH.',
       }[r.source];
       if (fmsNm && ['flown', 'measured'].includes(r.source)) out('ldg-src').textContent += ` ${fmt(fmsNm)} NM to go on the FMS route.`;
       out('ldg-src').classList.toggle('bad', r.short);
-      return r.kg;
+      return { r, flown: flown?.source === 'flown' ? flown : null };
     }
 
     function applyOfp(o) {
@@ -512,7 +571,9 @@
       if (!rwy) missing.push('airport and runway');
       // Los pesos y el CG son siempre los del avión: lo que se carga se decide en DISPATCH.
       const zfw = s?.valid ? s.weightKg - (s.fuelKg || 0) : NaN;
-      const fuel = !s?.valid ? NaN : isTo ? s.fuelKg || 0 : landingFuelKg(s);
+      const fob = s?.valid ? s.fuelKg || 0 : NaN;
+      lw = isTo || !s?.valid ? null : landingWeights(s, zfw);
+      const fuel = lw?.mode === 'est' ? lw.estFuelKg : fob;
       const inp = {
         weightKg: zfw + fuel, oatC: num(f.oat.value), qnhHpa: readQnh(),
         cgMac: isTo && s?.valid ? s.cgMac ?? NaN : NaN,
@@ -522,8 +583,9 @@
         thrustMode: f.thrust.value, rwy,
       };
       out('zfw').textContent = fmtW(zfw);
-      out('fuel').textContent = fmtW(fuel);
+      out('fuel').textContent = fmtW(fob);
       out('tow').textContent = fmtW(inp.weightKg);
+      if (!isTo) showLandingWeights(zfw);
       out('cg').textContent = Number.isFinite(inp.cgMac) ? inp.cgMac.toFixed(1) : '—';
       if (s?.valid && !(inp.weightKg > 0)) missing.push('aircraft weight');
       if (!Number.isFinite(inp.oatC)) missing.push('OAT');
@@ -548,6 +610,7 @@
       result = {
         r, fam: m.fam, icao: airport.icao, rwy: rwy.name, zfwKg: zfw, fuelKg: inp.weightKg - zfw, weightKg: inp.weightKg,
         qnhHpa: inp.qnhHpa, oatC: inp.oatC, windDir: inp.windDirTrue, windKt: inp.windKt, cg: inp.cgMac,
+        lwMode: lw?.mode,
       };
       const speeds = isTo
         ? [['V1', r.v1], ['VR', r.vr], ['V2', r.v2], ['VFS', r.vfs]].filter(([, v]) => v !== null)
@@ -606,6 +669,14 @@
       if (e.target.name === 'icao' && f.icao.value.trim().length >= 3) loadAirport(f.icao.value.trim());
     });
     form.addEventListener('submit', (e) => e.preventDefault());
+    for (const b of root.querySelectorAll('[data-lw]')) {
+      b.addEventListener('click', () => {
+        if (!lw) return;
+        lwPick = { key: lw.key, mode: b.dataset.lw };
+        save(true);
+        compute();
+      });
+    }
     root.querySelector('[data-action="nearest"]').addEventListener('click', () => loadAirport(''));
     root.querySelector('[data-action="sim-weather"]').addEventListener('click', () => {
       follow.wx = true;
@@ -626,6 +697,7 @@
       // escribir con la nueva.
       snapshot: collect,
       result: () => result,
+      lw: () => lw,
       restore(v) {
         setQnhLimits();
         f.qnh.value = toUi('qnh', v.qnh);
@@ -670,14 +742,16 @@
     const show = (k, kg) => { f[k].value = Number.isFinite(num(kg)) ? String(Math.round(wOut(num(kg)))) : ''; };
 
     let source = 'manual';
+    let mlwSet = {};  // MLW escrito por el piloto, en kg, por tipo de avión
     function collect() {
-      const v = { source, ofp: sb.ofp };
+      const v = { source, ofp: sb.ofp, mlw: mlwSet };
       for (const k of FIELDS) v[k] = Number.isFinite(read(k)) ? String(Math.round(read(k))) : '';
       return v;
     }
     function put(data) {
       for (const k of FIELDS) show(k, data[k]);
       sb.ofp = reviveOfp(data.ofp);
+      mlwSet = data.mlw && typeof data.mlw === 'object' ? { ...data.mlw } : {};
       source = data.source === 'simbrief' && sb.ofp ? 'simbrief' : 'manual';
     }
     put(store.get(saveKey(kind)));
@@ -686,6 +760,11 @@
       store.set(saveKey(kind), data);
       refresh();
     } });
+
+    // Peso máximo al aterrizaje: el que haya escrito el piloto para este avión o,
+    // si no, el de las listas (mlw.js). NaN si no se sabe.
+    const officialMlw = (s) => window.EFBMlw?.find(s?.aircraft, s?.acf?.mtowKg, mlwLists.official, mlwLists.own) || null;
+    const mlw = (s) => (mlwSet[s?.aircraft] > 0 ? Number(mlwSet[s.aircraft]) : officialMlw(s)?.kg ?? NaN);
 
     // Lo que está en uso, en kg; NaN en lo que falte. Sin TRIP FUEL a mano vale el
     // de SimBrief, pero sin mandar sobre lo que gastaron los vuelos grabados.
@@ -701,8 +780,8 @@
 
     // Repinta esta pestaña y recalcula las que usan estos datos.
     function refresh() {
-      render();
       for (const p of panels) p.compute();
+      render();
     }
     function changed() { showLoad(''); shared.save(true); refresh(); }
     function use(name) { source = name; changed(); }
@@ -762,7 +841,44 @@
       button('load').disabled = loading || !ready || !s?.valid || !s.onGround || s.gsKt > 1;
       renderOrigin(s);
       renderComparison(o, s, v);
+      renderLanding(o, s);
       renderFlights(o, s);
+    }
+
+    // MLW del avión y si el combustible alcanza hasta el aeropuerto de LANDING.
+    function renderLanding(o, s) {
+      const acf = s?.valid ? s.aircraft : '', off = officialMlw(s), typed = mlwSet[acf] > 0;
+      if (document.activeElement !== f.mlw) show('mlw', acf ? mlw(s) : NaN);
+      f.mlw.disabled = !acf;
+      out('mlw-src').textContent = !acf ? '' : typed
+        ? `Entered by the pilot for the ${acf}.${off ? ` Clear it to use the ${off.own ? 'mlw.csv' : 'official'} value, ${withUnit(off.kg)}.` : ''}`
+        : off ? `${off.model}, ${[off.own ? 'your mlw.csv' : '', off.source].filter(Boolean).join(': ')}.` : `The ${acf} is not in the list: enter its MLW.`;
+      const bad = mlwLists.own?.bad || [];
+      if (bad.length) out('mlw-src').textContent += ` Your mlw.csv: line ${bad.slice(0, 3).join(', ')} not understood.`;
+      out('mlw-src').className = `hint ${bad.length || (acf && !typed && !off) ? 'warn' : ''}`;
+
+      const lw = panels.find((p) => p.kind === 'landing')?.lw();
+      const est = lw?.estKg;
+      out('est-lw').textContent = fmtW(est);
+      const [text, cls] = fuelCheck(lw, o, acf);
+      out('fuel-check').textContent = text;
+      out('fuel-check').className = `hint ${cls}`;
+    }
+
+    function fuelCheck(lw, o, acf) {
+      if (!lw || !lw.icao || lw.arrived) return ['', ''];
+      if (!Number.isFinite(lw.estKg)) return ['Fuel check: load the OFP or enter TRIP FUEL.', ''];
+      if (lw.short) return [`NOT ENOUGH FUEL to reach ${lw.icao}.`, 'bad'];
+      if (lw.estKg > lw.mlwKg) return [`ESTIMATED LW is ${withUnit(lw.estKg - lw.mlwKg)} OVER the MLW.`, 'bad'];
+      const reserve = o && o.dest === lw.icao && o.reserve > 0 ? o.reserve : 0;
+      const versus = reserve ? `, OFP alternate + reserve ${withUnit(reserve)}` : '';
+      if (lw.flown && lw.flown.kg < lw.estFuelKg - 100) {
+        const low = lw.flown.short || lw.flown.kg < reserve;
+        return [`${withUnit(lw.estFuelKg)} left at ${lw.icao} with the SIMBRIEF trip fuel, but ${
+          lw.flown.short ? 'NOT ENOUGH' : `only ${withUnit(lw.flown.kg)}`} if you burn the same as in your ${acf} flights${versus}.`, low ? 'bad' : 'warn'];
+      }
+      if (lw.estFuelKg < reserve) return [`LOW FUEL: ${withUnit(lw.estFuelKg)} left at ${lw.icao}${versus}.`, 'bad'];
+      return [`Fuel OK: ${withUnit(lw.estFuelKg)} left at ${lw.icao}${versus}.`, 'good'];
     }
 
     // Tabla SimBrief frente a X-Plane y avisos.
@@ -864,6 +980,17 @@
     try { f.sbuser.value = localStorage.getItem(SB_USER) || ''; } catch {}
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('input', (e) => { if (FIELDS.includes(e.target.name)) changed(); });
+    // Al salir de la casilla, no a cada cifra: a medio escribir no es un peso.
+    f.mlw.addEventListener('change', () => {
+      const acf = latest?.aircraft, kg = read('mlw');
+      if (!acf) return;
+      mlwSet = { ...mlwSet };
+      // Vacía, o con el valor oficial, vuelve a mandar el oficial.
+      if (kg > 0 && Math.abs(kg - (officialMlw(latest)?.kg ?? 0)) > 1) mlwSet[acf] = Math.round(kg);
+      else delete mlwSet[acf];
+      f.mlw.blur();
+      changed();
+    });
     button('ofp').addEventListener('click', () => loadOfp(f.sbuser.value, true));
     button('use-simbrief').addEventListener('click', () => use('simbrief'));
     button('use-manual').addEventListener('click', () => use('manual'));
@@ -873,6 +1000,7 @@
     return {
       kind,
       values,
+      mlw,
       render,
       snapshot: collect,
       restore(v) { for (const k of FIELDS) show(k, v[k]); render(); },
@@ -891,6 +1019,27 @@
       },
     };
   }
+
+  // --- MLW --------------------------------------------------------------------
+  // La lista oficial va con la web; la del piloto la lee el plugin de la carpeta
+  // Output/UniversalEFB, y se vuelve a pedir al abrir DISPATCH por si la ha cambiado.
+  const mlwLists = {
+    official: null,
+    own: null,
+    async load() {
+      const get = async (url) => {
+        const res = await fetch(url, { cache: 'no-store' });
+        return res.ok ? EFBMlw.parse(await res.text()) : null;
+      };
+      if (!window.EFBMlw) return;
+      try {
+        this.official ||= await get('mlw.csv');
+        this.own = await get('api/mlw');
+      } catch { return; }  // sin conexión: se vuelve a pedir al reconectar
+      for (const p of panels) p.compute();
+      dispatch?.render();
+    },
+  };
 
   // --- Vuelos grabados -----------------------------------------------------------
   // El plugin guarda cada vuelo en un CSV. De los del avión cargado se saca lo que
@@ -1014,7 +1163,7 @@
       block: kg(fu.plan_ramp), toFuel: kg(fu.plan_takeoff), ldgFuel: kg(fu.plan_landing),
       route: str(d.general?.route), crzFt: Number(d.general?.initial_altitude), ci: str(d.general?.costindex),
       altn: str((Array.isArray(d.alternate) ? d.alternate[0] : d.alternate)?.icao_code),
-      trip: kg(fu.enroute_burn), taxi: kg(fu.taxi),
+      trip: kg(fu.enroute_burn), taxi: kg(fu.taxi), reserve: kg(fu.alternate_burn || 0) + kg(fu.reserve),
       origLat: Number(d.origin?.pos_lat), origLon: Number(d.origin?.pos_long),
       gcNm: Number(d.general?.gc_distance), routeNm: Number(d.general?.route_distance),
     };
@@ -1098,6 +1247,7 @@
     ws.onopen = () => {
       retryMs = 500;
       flights.key = '';
+      mlwLists.load();
       for (const p of inputPages()) p.onConnected();
     };
     ws.onmessage = (ev) => {

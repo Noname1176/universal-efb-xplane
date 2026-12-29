@@ -1,0 +1,335 @@
+# Peso maximo al aterrizaje (MLW) oficial por tipo de avion.
+#
+# Una linea por variante:   ICAO;MODELO;MTOW;MLW;FUENTE
+#   ICAO    codigo del tipo, como sale arriba a la derecha en el EFB (E195, B738...)
+#   MODELO  nombre, el que se quiera
+#   MTOW    peso maximo al despegue de esa variante, en kg. Si no se sabe, vacio
+#   MLW     peso maximo al aterrizaje, en kg
+#   FUENTE  de donde sale el dato
+#
+# Si un tipo tiene varias variantes, el EFB usa la de MTOW mas parecido al de X-Plane.
+#
+# NO EDITES ESTE FICHERO para anadir aviones: se cambia entero con cada version.
+# Los tuyos van en  X-Plane 12\Output\UniversalEFB\mlw.csv , con el mismo formato.
+
+# --- Airbus ---
+A19N;A319neo;70000;63900;Airbus / EASA documents
+A19N;A319neo;77300;63900;Airbus / EASA documents
+A20N;A320neo;73500;67400;Airbus / EASA documents
+A20N;A320neo;79000;67400;Airbus / EASA documents
+A21N;A321neo;80000;71500;Airbus / EASA documents
+A21N;A321neo;93500;79200;Airbus / EASA documents
+A21N;A321neo;101000;79200;Airbus / EASA documents
+A306;A300-600;165000;138000;Airbus / EASA documents
+A306;A300-600;171700;140000;Airbus / EASA documents
+A30B;A300B2/B4;142000;130000;Airbus / EASA documents
+A30B;A300B2/B4;157500;134000;Airbus / EASA documents
+A30B;A300B2/B4;165000;134000;Airbus / EASA documents
+A310;A310-200;142000;121500;Airbus / EASA documents
+A310;A310-300;150000;123000;Airbus / EASA documents
+A310;A310-300;157000;124000;Airbus / EASA documents
+A310;A310-300;164000;124000;Airbus / EASA documents
+A318;A318;61500;56000;Airbus / EASA documents
+A318;A318;66000;57500;Airbus / EASA documents
+A318;A318;68000;57500;Airbus / EASA documents
+A319;A319;62000;61000;Airbus / EASA documents
+A319;A319;70000;62500;Airbus / EASA documents
+A319;A319;76500;62500;Airbus / EASA documents
+A320;A320;68000;64500;Airbus / EASA documents
+A320;A320;73500;66000;Airbus / EASA documents
+A320;A320;78000;66000;Airbus / EASA documents
+A321;A321;80000;73500;Airbus / EASA documents
+A321;A321;85000;75500;Airbus / EASA documents
+A321;A321;89000;77800;Airbus / EASA documents
+A321;A321;93500;77800;Airbus / EASA documents
+A332;A330-200;230000;182000;Airbus / EASA documents
+A332;A330-200;242000;182000;Airbus / EASA documents
+A333;A330-300;184000;174000;Airbus / EASA documents
+A333;A330-300;212000;187000;Airbus / EASA documents
+A333;A330-300;230000;185000;Airbus / EASA documents
+A333;A330-300;233000;187000;Airbus / EASA documents
+A333;A330-300;242000;187000;Airbus / EASA documents
+A338;A330-800;251000;186000;Airbus / EASA documents
+A339;A330-900;251000;191000;Airbus / EASA documents
+A342;A340-200;260000;181000;Airbus / EASA documents
+A342;A340-200;275000;185000;Airbus / EASA documents
+A343;A340-300;260000;188000;Airbus / EASA documents
+A343;A340-300;271000;192000;Airbus / EASA documents
+A343;A340-300;276500;192000;Airbus / EASA documents
+A345;A340-500;372000;243000;Airbus / EASA documents
+A345;A340-500;380000;246000;Airbus / EASA documents
+A346;A340-600;368000;259000;Airbus / EASA documents
+A346;A340-600;380000;265000;Airbus / EASA documents
+A359;A350-900;280000;207000;Airbus / EASA documents
+A35K;A350-1000;316000;236000;Airbus / EASA documents
+A388;A380-800;510000;395000;Airbus / EASA documents
+A388;A380-800;560000;391000;Airbus / EASA documents
+A388;A380-800;575000;395000;Airbus / EASA documents
+BCS1;A220-100;63730;54658;Airbus / EASA documents
+BCS3;A220-300;70896;61008;Airbus / EASA documents
+
+# --- Boeing y McDonnell Douglas ---
+B37M;737-7;80300;66043;Boeing airport data
+B38M;737-8;82650;69308;Boeing airport data
+B39M;737-9;88300;74343;Boeing airport data
+B3XM;737-10;89750;75931;Boeing airport data
+B712;717-200;49900;46269;Boeing airport data
+B712;717-200HGW;54900;49898;Boeing airport data
+B721;727-100;;64700;Boeing airport data
+B722;727-200;;73100;Boeing airport data
+B732;737-200ADV;;48534;Boeing airport data
+B733;737-300;62800;52889;Boeing airport data
+B734;737-400;68050;56245;Boeing airport data
+B735;737-500;60550;49895;Boeing airport data
+B736;737-600;;55111;Boeing airport data
+B737;737-700;70100;58604;Boeing airport data
+B738;737-800;79000;66361;Boeing airport data
+B739;737-900;79000;66814;Boeing airport data
+B739;737-900ER;85150;71350;Boeing airport data
+B741;747-100B;;265300;Boeing airport data
+B742;747-200B;;285700;Boeing airport data
+B743;747-300;;255800;Boeing airport data
+B744;747-400;396890;285764;Boeing airport data
+B748;747-8;447700;312072;Boeing airport data
+B74S;747SP;;204100;Boeing airport data
+B752;757-200;115650;95250;Boeing airport data
+B753;757-300;123850;101610;Boeing airport data
+B762;767-200;142900;123377;Boeing airport data
+B762;767-200ER;179160;136078;Boeing airport data
+B763;767-300;158750;136078;Boeing airport data
+B763;767-300ER;186900;145150;Boeing airport data
+B764;767-400ER;204110;158757;Boeing airport data
+B772;777-200;247200;208700;Boeing airport data
+B772;777-200ER;297550;213200;Boeing airport data
+B773;777-300;;237680;Boeing airport data
+B77L;777-200LR;347450;223168;Boeing airport data
+B77W;777-300ER;351550;251290;Boeing airport data
+B788;787-8;227950;172365;Boeing airport data
+B789;787-9;259250;192777;Boeing airport data
+B78X;787-10;260350;201848;Boeing airport data
+DC10;DC-10-10;195000;164881;Boeing airport data
+DC10;DC-10-30;259500;182798;Boeing airport data
+DC93;DC-9-32;;44906;Boeing airport data
+DC94;DC-9-41;;46266;Boeing airport data
+DC95;DC-9-51;;49895;Boeing airport data
+MD11;MD-11;286000;195048;Boeing airport data
+MD81;MD-81;;58061;Boeing airport data
+MD82;MD-82;;58967;Boeing airport data
+MD83;MD-83;;63276;Boeing airport data
+MD87;MD-87;;58967;Boeing airport data
+MD88;MD-88;;58967;Boeing airport data
+MD90;MD-90-30;;64410;Boeing airport data
+
+# --- Embraer (lineas aereas) ---
+E120;EMB-120;11500;11250;EASA type certificate
+E120;EMB-120;11990;11700;EASA type certificate
+E135;ERJ 135;20000;18500;EASA noise certificate
+E145;ERJ 145ER;20600;18700;EASA noise certificate
+E145;ERJ 145LR;22000;19300;EASA noise certificate
+E170;E170;37200;32800;EASA type certificate
+E170;E170;38600;33300;EASA type certificate
+E175;E175;38790;34000;EASA type certificate
+E175;E175;40370;34100;EASA type certificate
+E190;E190 STD;47790;43000;EASA type certificate
+E190;E190 LR;50300;43000;EASA type certificate
+E190;E190 AR;51800;44000;EASA type certificate
+E190;Lineage 1000;54500;45800;EASA type certificate
+E195;E195 STD;48790;45000;EASA type certificate
+E195;E195 LR;50790;45000;EASA type certificate
+E195;E195 AR;52290;45800;EASA type certificate
+E290;E190-E2;56400;49050;EASA type certificate
+E295;E195-E2;62500;54000;EASA type certificate
+E35L;Legacy 600;22200;18500;EASA noise certificate
+E35L;Legacy 600;24300;20000;EASA noise certificate
+E75L;E175;38790;34000;EASA type certificate
+E75L;E175;40370;34100;EASA type certificate
+E75S;E175;38790;34000;EASA type certificate
+E75S;E175;40370;34100;EASA type certificate
+
+# --- Otros aviones de linea ---
+AT43;ATR 42-300;16150;16000;EASA type certificate
+AT43;ATR 42-300;16900;16400;EASA type certificate
+AT45;ATR 42-500;18600;18300;EASA type certificate
+AT46;ATR 42-600;18600;18300;EASA type certificate
+AT72;ATR 72-200;21500;21350;EASA type certificate
+AT72;ATR 72-200;22000;21350;EASA type certificate
+AT72;ATR 72-500/600;23000;22350;EASA type certificate
+AT75;ATR 72-500;22000;21850;EASA type certificate
+AT75;ATR 72-500;22500;22350;EASA type certificate
+AT75;ATR 72-500;23000;22350;EASA type certificate
+AT76;ATR 72-600;23000;22350;EASA type certificate
+B461;BAe 146-100;34473;32817;EASA noise certificate
+B461;BAe 146-100;38102;35154;EASA noise certificate
+B462;BAe 146-200;40597;35153;EASA noise certificate
+B462;BAe 146-200;42184;36741;EASA noise certificate
+B463;BAe 146-300;43091;37648;EASA noise certificate
+B463;BAe 146-300;46039;40142;EASA noise certificate
+CRJ1;CRJ100;23133;21319;EASA type certificate
+CRJ2;CRJ200;23133;21319;EASA type certificate
+CRJ2;CRJ200;23995;21205;EASA type certificate
+CRJ7;CRJ700;32999;30391;EASA type certificate
+CRJ7;CRJ700;34019;30391;EASA type certificate
+CRJ9;CRJ900;36514;33339;EASA type certificate
+CRJ9;CRJ900;38329;34065;EASA type certificate
+CRJX;CRJ1000;40823;36968;EASA type certificate
+CRJX;CRJ1000;41640;36968;EASA type certificate
+DH8A;DHC-8-100;15649;15377;EASA type certificate
+DH8A;DHC-8-100;16466;15377;EASA type certificate
+DH8B;DHC-8-200;16466;15650;EASA type certificate
+DH8C;DHC-8-300;18643;18144;EASA type certificate
+DH8D;DHC-8-400;27987;27442;EASA type certificate
+DH8D;DHC-8-400;28998;28009;EASA type certificate
+DH8D;DHC-8-400;29257;28009;EASA type certificate
+DH8D;DHC-8-400;29574;28123;EASA type certificate
+F100;Fokker 100;40995;39915;EASA type certificate
+F100;Fokker 100;45810;39915;EASA type certificate
+F27;Fokker F27 Mk500;19730;18600;EASA type certificate
+F27;Fokker F27 Mk500;20820;19730;EASA type certificate
+F28;Fokker F28 Mk4000;32205;29030;EASA type certificate
+F50;Fokker 50;19950;19500;EASA type certificate
+F50;Fokker 50;20820;19730;EASA type certificate
+F70;Fokker 70;36740;34020;EASA type certificate
+F70;Fokker 70;41730;36740;EASA type certificate
+RJ1H;Avro RJ100;44225;40142;EASA noise certificate
+RJ1H;Avro RJ100;46039;40142;EASA noise certificate
+RJ70;Avro RJ70;38101;37875;EASA noise certificate
+RJ70;Avro RJ70;43091;37875;EASA noise certificate
+RJ85;Avro RJ85;42184;38555;EASA noise certificate
+RJ85;Avro RJ85;43998;38555;EASA noise certificate
+SB20;Saab 2000;22999;22000;EASA type certificate
+SF34;Saab 340A;12700;12340;EASA type certificate
+SF34;Saab 340B;13155;12930;EASA type certificate
+SU95;Superjet RRJ-95B;45880;41000;EASA type certificate
+SU95;Superjet RRJ-95B;49450;41000;EASA type certificate
+
+# --- Reactores privados ---
+C25A;Citation CJ2;5613;5216;EASA type certificate
+C25A;Citation CJ2;5670;5228;EASA type certificate
+C25B;Citation CJ3;6291;5783;EASA type certificate
+C25C;Citation CJ4;7760;7103;EASA type certificate
+C25M;Citation M2;4853;4491;EASA type certificate
+C500;Citation I;5376;5148;EASA type certificate
+C510;Citation Mustang;3921;3629;EASA type certificate
+C525;Citation CJ1;4717;4400;EASA type certificate
+C525;Citation CJ1;4808;4445;EASA type certificate
+C525;Citation CJ1;4853;4491;EASA type certificate
+C550;Citation II;6033;5761;EASA type certificate
+C550;Citation II;6396;6124;EASA type certificate
+C550;Citation Bravo;6713;6123;EASA type certificate
+C560;Citation V;7212;6895;EASA type certificate
+C560;Citation Ultra;7394;6895;EASA type certificate
+C560;Citation Encore;7543;6895;EASA type certificate
+C560;Citation Encore;7634;6895;EASA type certificate
+C680;Citation Sovereign;13743;12292;EASA type certificate
+C680;Citation Sovereign+;13959;12508;EASA type certificate
+C68A;Citation Latitude;13970;12507;EASA type certificate
+C750;Citation X;16193;14424;EASA type certificate
+C750;Citation X;16375;14424;EASA type certificate
+CL30;Challenger 300;17622;15309;EASA type certificate
+CL35;Challenger 350;18416;15490;EASA type certificate
+CL60;Challenger 600;18711;16329;EASA noise certificate
+CL60;Challenger 601;20457;17236;EASA noise certificate
+CL60;Challenger 604/605/650;21863;17236;EASA noise certificate
+E50P;Phenom 100;4750;4430;EASA type certificate
+E50P;Phenom 100;4800;4480;EASA type certificate
+E50P;Phenom 100;4855;4535;EASA type certificate
+E55P;Phenom 300;8150;7650;EASA type certificate
+E55P;Phenom 300;8340;7730;EASA type certificate
+E55P;Phenom 300;8415;7835;EASA type certificate
+F2TH;Falcon 2000;16556;14968;EASA type certificate
+F2TH;Falcon 2000EX;18461;17373;EASA type certificate
+F2TH;Falcon 2000LX/S;19414;17826;EASA type certificate
+F900;Falcon 900;21092;19051;EASA type certificate
+F900;Falcon 900EX;21908;19051;EASA type certificate
+F900;Falcon 900EX;22226;20185;EASA type certificate
+FA50;Falcon 50;17600;16200;EASA type certificate
+FA50;Falcon 50;18500;16200;EASA type certificate
+FA7X;Falcon 7X;31751;28304;EASA type certificate
+FA8X;Falcon 8X;33112;28304;EASA type certificate
+GA7C;Gulfstream G700;48806;37874;EASA type certificate
+GA8C;Gulfstream G800;47899;37874;EASA type certificate
+GL5T;Global 5000;41957;35652;EASA type certificate
+GL7T;Global 7500;52095;39735;EASA type certificate
+GLEX;Global Express/6000;45132;35652;EASA type certificate
+GLF2;Gulfstream II;29393;26535;EASA type certificate
+GLF3;Gulfstream III;31615;26535;EASA type certificate
+GLF4;Gulfstream IV;33203;26535;EASA type certificate
+GLF4;Gulfstream IV-SP/G400/G450;33838;29937;EASA type certificate
+GLF5;Gulfstream V;41050;34155;EASA type certificate
+GLF5;Gulfstream G550;41277;34155;EASA type certificate
+GLF6;Gulfstream G650;45177;37874;EASA type certificate
+GLF6;Gulfstream G650ER;46992;37874;EASA type certificate
+H25B;HS.125-700;11566;9979;EASA type certificate
+HDJT;HondaJet;4808;4472;EASA type certificate
+HDJT;HondaJet;4853;4517;EASA type certificate
+HDJT;HondaJet Elite S;4944;4608;EASA type certificate
+HDJT;HondaJet Elite II;5034;4699;EASA type certificate
+LJ40;Learjet 40;9525;8709;EASA type certificate
+LJ45;Learjet 45;9299;8709;EASA type certificate
+LJ45;Learjet 45;9752;8709;EASA type certificate
+LJ60;Learjet 60;10319;8845;EASA type certificate
+LJ60;Learjet 60;10659;8845;EASA type certificate
+LJ70;Learjet 70;9752;8709;EASA type certificate
+LJ75;Learjet 75;9752;8709;EASA type certificate
+PC24;Pilatus PC-24;8005;7370;EASA type certificate
+PC24;Pilatus PC-24;8300;7665;EASA type certificate
+PC24;Pilatus PC-24;8500;7865;EASA type certificate
+S550;Citation S/II;6668;6350;EASA type certificate
+S550;Citation S/II;6849;6532;EASA type certificate
+SF50;Cirrus SF50;2722;2517;EASA type certificate
+
+# --- Turbohelices y avionetas ---
+B350;King Air 350;6804;6804;EASA type certificate
+BE20;King Air B200;5670;5670;EASA type certificate
+BE36;Bonanza G36;1656;1656;EASA type certificate
+BE58;Baron G58;2495;2449;EASA type certificate
+BE9L;King Air C90;4377;4159;EASA type certificate
+BE9L;King Air C90;4581;4355;EASA type certificate
+C172;Cessna 172R;1111;1111;EASA type certificate
+C172;Cessna 172S;1157;1157;EASA type certificate
+C175;Cessna 175 (1959);1066;1066;AOPA fact sheet
+C175;Cessna 175 (1962);1111;1111;AOPA fact sheet
+C182;Cessna 182;1406;1338;EASA type certificate
+C206;Cessna 206H;1633;1633;EASA type certificate
+C208;Caravan 208;3629;3538;EASA type certificate
+C208;Grand Caravan 208B;3969;3855;EASA type certificate
+C208;Grand Caravan 208B;3994;3855;EASA type certificate
+C82T;Cessna T182T;1406;1338;EASA type certificate
+DA42;Diamond DA42;1785;1700;EASA type certificate
+DA42;Diamond DA42 NG;1900;1805;EASA type certificate
+DA42;Diamond DA42 NG;1999;1999;EASA type certificate
+DA50;Diamond DA50;1999;1999;EASA type certificate
+DA62;Diamond DA62;1999;1999;EASA type certificate
+DA62;Diamond DA62;2300;2300;EASA type certificate
+DV20;Diamond DA20;750;750;EASA type certificate
+DV20;Diamond DA20;800;800;EASA type certificate
+M600;Piper M600;2722;2631;EASA type certificate
+P32R;PA-32R Saratoga;1633;1633;EASA type certificate
+P46T;PA-46-500TP Meridian;2200;2200;EASA type certificate
+P46T;PA-46-500TP Meridian;2310;2200;EASA type certificate
+PA32;Piper 6X;1633;1633;EASA type certificate
+PA34;PA-34-220T Seneca V;2155;2047;EASA type certificate
+PA44;PA-44 Seminole;1724;1724;EASA type certificate
+PA44;PA-44 Seminole;1780;1724;EASA type certificate
+PA46;PA-46-310P Malibu;1860;1769;EASA type certificate
+PA46;PA-46-350P Mirage;1950;1860;EASA type certificate
+PA46;PA-46-350P Mirage;1968;1871;EASA type certificate
+PC12;PC-12;4100;4100;EASA type certificate
+PC12;PC-12;4500;4500;EASA type certificate
+PC12;PC-12;4740;4500;EASA type certificate
+S22T;Cirrus SR22T;1542;1542;EASA type certificate
+S22T;Cirrus SR22T;1633;1633;EASA type certificate
+SR20;Cirrus SR20;1361;1315;EASA type certificate
+SR20;Cirrus SR20;1383;1383;EASA type certificate
+SR20;Cirrus SR20;1429;1429;EASA type certificate
+SR22;Cirrus SR22;1542;1542;EASA type certificate
+SR22;Cirrus SR22;1633;1633;EASA type certificate
+T206;Cessna T206H;1633;1633;EASA type certificate
+TBM7;TBM 700;2984;2835;EASA type certificate
+TBM7;TBM 700;3354;3186;EASA type certificate
+TBM8;TBM 850;3354;3186;EASA type certificate
+TBM9;TBM 900/930;3354;3186;EASA type certificate
+TBM9;TBM 960/980;3454;3225;EASA type certificate
+TOBA;Socata TB10;1150;1150;EASA type certificate
+TRIN;Socata TB20/TB21;1335;1335;EASA type certificate
+TRIN;Socata TB20/TB21;1400;1400;EASA type certificate
