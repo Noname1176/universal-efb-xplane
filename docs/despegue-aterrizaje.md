@@ -139,13 +139,36 @@ dos tablets. La página FMS pone cuál es: ACTUAL LW o EST LW.
 
 ### Peso máximo al aterrizaje (MLW)
 
-X-Plane no lo da de forma fiable, y el de SimBrief depende de la estructura que
-haya escrito cada usuario. Sale de `web/mlw.csv`, 182 tipos de avión con sus
-variantes de peso: certificados de tipo y de ruido de EASA, tablas de variantes de
-peso de Airbus y «Airplane reference code and approach speeds» y «Reference Guide»
-de Boeing. El Cessna 175 es de una ficha de AOPA. Se elige la variante de MTOW más
-parecido al de X-Plane. En DISPATCH se ve de dónde sale y se puede corregir; lo
-escrito se guarda para ese tipo de avión, y al borrarlo vuelve el de la lista.
+**Para qué hace falta.** Con el MLW el EFB dice si se puede aterrizar ya o si sobra
+peso, y cuánto combustible hay que quemar o descargar antes. En una emergencia recién
+despegado es el dato que decide.
+
+**Por qué no se lee de otro sitio.** X-Plane no lo da de forma fiable. El de SimBrief,
+o el de otro planificador, depende de la estructura que haya escrito cada usuario. Y
+el EFB no lee la tablet propia de cada avión, porque tiene que servir para todos. Por
+eso lleva su propia lista, sacada de documentos oficiales.
+
+**Por qué hay dos ficheros `mlw.csv`:**
+
+| Fichero | Qué es | Al actualizar el plugin |
+| --- | --- | --- |
+| `UniversalEFB/web/mlw.csv` | La lista oficial, 182 tipos de avión | Se cambia entero: no hay que tocarlo |
+| `X-Plane 12/Output/UniversalEFB/mlw.csv` | La lista del piloto, vacía al principio | No se toca nunca |
+
+Ninguna lista tiene todos los aviones, y salen modelos y variantes nuevos. Con la
+suya, el piloto añade los que falten sin esperar a otra versión y sin perderlos al
+actualizar. Es un texto que se abre con el Bloc de notas, y se lee sin internet.
+
+**Cuál manda**, de más a menos: lo escrito en la casilla MLW de DISPATCH, la lista del
+piloto y la lista oficial. Si el avión no está en ninguna, el EFB lo dice y no avisa
+de sobrepeso hasta que se escriba el MLW.
+
+**De dónde sale la lista oficial**: certificados de tipo y de ruido de EASA, tablas de
+variantes de peso de Airbus y «Airplane reference code and approach speeds» y
+«Reference Guide» de Boeing. El Cessna 175 es de una ficha de AOPA. De cada avión se
+elige la variante de MTOW más parecido al de X-Plane. En DISPATCH se ve de dónde sale
+y se puede corregir; lo escrito se guarda para ese tipo de avión, y al borrarlo vuelve
+el de la lista.
 
 **Añadir un avión**: se escribe una línea en `X-Plane 12/Output/UniversalEFB/mlw.csv`
 con el Bloc de notas. El plugin crea ese fichero la primera vez, con las
