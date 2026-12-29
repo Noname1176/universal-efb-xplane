@@ -13,6 +13,11 @@ namespace efb {
 void flight_log_init(const std::string &folder);
 void flight_log_update(const SimSnapshot &s);
 
+// Adds a line to loads.csv each time the payload changes on the ground, with
+// the weight on every station. It tells what each program that loads the
+// aircraft leaves in it. Call it from the same place.
+void load_log_update(const SimSnapshot &s);
+
 // Recorded flights of one aircraft type, newest first. Safe from any thread
 // once flight_log_init() has been called.
 struct FlightFile {

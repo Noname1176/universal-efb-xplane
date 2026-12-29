@@ -38,7 +38,9 @@ std::string web_root() {
 
 float flight_loop(float, float, int, void *) {
     efb::sim_data_update();
-    efb::flight_log_update(efb::sim_data_latest());
+    const efb::SimSnapshot s = efb::sim_data_latest();
+    efb::flight_log_update(s);
+    efb::load_log_update(s);
     return kUpdateInterval;
 }
 

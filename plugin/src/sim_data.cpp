@@ -73,7 +73,7 @@ struct Refs {
     Ref vso, vs_clean, mtow, empty, engines, engine_type, tmax, pmax;
     // Loading
     Ref fuel_capacity;
-    XPLMDataRef tanks = nullptr, tank_ratio = nullptr, station_max = nullptr;
+    XPLMDataRef tanks = nullptr, tank_ratio = nullptr, station_max = nullptr, stations = nullptr;
 };
 
 Refs g_refs;
@@ -135,7 +135,6 @@ void track_flight(SimSnapshot &s) {
 
 using Clock = std::chrono::steady_clock;
 constexpr int kTanks = 9;
-constexpr int kStations = 9;
 constexpr auto kSettle = std::chrono::milliseconds(1000);
 constexpr auto kLoadTimeout = std::chrono::seconds(4);
 
@@ -289,6 +288,7 @@ void sim_data_init() {
     g_refs.tanks = XPLMFindDataRef("sim/flightmodel/weight/m_fuel");
     g_refs.tank_ratio = XPLMFindDataRef("sim/aircraft/overflow/acf_tank_rat");
     g_refs.station_max = XPLMFindDataRef("sim/aircraft/weight/acf_m_station_max");
+    g_refs.stations = XPLMFindDataRef("sim/flightmodel/weight/m_stations");
 }
 
 void sim_data_update() {
@@ -309,6 +309,7 @@ void sim_data_update() {
     s.weight_kg = read(g_refs.weight, 0.0);
     s.fuel_kg = read(g_refs.fuel);
     s.payload_kg = read(g_refs.payload);
+    if (g_refs.stations) XPLMGetDatavf(g_refs.stations, s.stations_kg.data(), 0, kStations);
     s.own_payload_kg = g_own_payload;  // before load_step, so both change in the same update
     s.cg_mac_pct = read(g_refs.cg_mac);
     if (!(s.cg_mac_pct > 0.0 && s.cg_mac_pct < 60.0)) s.cg_mac_pct = kNaN;

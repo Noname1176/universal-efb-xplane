@@ -45,8 +45,8 @@ function bench() {
     let proc;
     const s = {
       port,
-      async start() {
-        proc = spawn('node', [join(tools, 'mock-server.mjs'), String(port), ...mode], { stdio: 'ignore' });
+      async start(env = {}) {
+        proc = spawn('node', [join(tools, 'mock-server.mjs'), String(port), ...mode], { stdio: 'ignore', env: { ...process.env, ...env } });
         sims.add(proc);
         for (let i = 0; i < 50; i++) {
           if (await fetch(`http://127.0.0.1:${port}/api/state`).then((r) => r.ok, () => false)) return;
@@ -137,6 +137,8 @@ function bench() {
       async pick(name, value) { await (await field(name)).selectOption(value); await sleep(700); },
       async useManual() { await go('dispatch'); await page.click('[data-action="use-manual"]'); await sleep(700); },
       async load() { await go('dispatch'); await page.click('[data-action="load"]'); await sleep(3000); },
+      mark: () => page.evaluate(() => { window.old = true; }),
+      isOld: () => page.evaluate(() => window.old === true),
       origin: () => page.textContent('[data-out="load-origin"]'),
       // Aeropuerto, pista y combustible en uso, en pantalla y en lo guardado.
       read: () => page.evaluate((v) => {
@@ -296,6 +298,17 @@ const cases = {
     await b.load();
     await look('29000 kg, set by this EFB');
     return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
+  },
+  'Plugin nuevo con la página abierta: se recarga sola': async ({ sim, tablet }) => {
+    const s = await sim(), a = await tablet('takeoff', { saved: TO });
+    await a.open(s.port); await a.mark();
+    await s.stop(); await s.start();
+    await sleep(4000);
+    const same = await a.isOld();
+    await s.stop(); await s.start({ EFB_VERSION: '0.1.9' });
+    await sleep(6000);
+    const note = !same ? 'se recargó sin cambiar de versión' : await a.isOld() ? 'no se recargó' : '';
+    return [a, a, 'LEMD 18L 4652', note];
   },
   'OFP con la red lenta y el avión gastando, una sola tablet': async ({ sim, tablet }) => {
     const s = await sim('--crucero');

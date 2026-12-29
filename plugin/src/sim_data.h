@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 
 namespace efb {
@@ -17,6 +18,8 @@ struct AircraftInfo {
 };
 
 // One reading of the simulator. Units are the ones shown in the cockpit.
+constexpr int kStations = 9;  // payload stations of an X-Plane aircraft
+
 struct SimSnapshot {
     bool valid = false;           // false until the first read
     double sim_time_s = 0.0;      // seconds since X-Plane started
@@ -35,6 +38,7 @@ struct SimSnapshot {
     double fuel_kg = 0.0;         // total fuel on board
     double payload_kg = 0.0;      // m_fixed: people, cargo
     double own_payload_kg = 0.0;  // payload this EFB last loaded into this aircraft. NaN when none
+    std::array<float, kStations> stations_kg{};  // how the payload is shared out
     double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
     double flaps = 0.0;           // deployed, 0 to 1. NaN when unknown
