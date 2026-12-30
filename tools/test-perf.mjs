@@ -288,6 +288,38 @@ test('vuelos grabados: subida, crucero y llegada', () => {
   assert.equal(P.tripFromFlights(wide, 900, 800), P.tripFromFlights(l, 900, 800));
 });
 
+test('rodaje: lo que falta hasta la cabecera, sin contar la carrera', () => {
+  const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} / ${b}`);
+  // Delante del vuelo: 4 min rodando a 10 kg/min, 2 parado a 6, y la carrera.
+  const [head, ...rows] = flightCsv().trimEnd().split('\n');
+  const pre = [];
+  let fuel = 5120;
+  const row = (t, gs) => pre.push([t, 40, 0, 0, gs, gs, 0, fuel.toFixed(1), 40000, 1, '', ''].join());
+  for (let t = -400; t < -160; t += 5) { row(t, 15); fuel -= 10 / 12; }
+  for (let t = -160; t < -40; t += 5) { row(t, 0); fuel -= 6 / 12; }
+  for (let t = -40; t < 0; t += 5) { row(t, (t + 40) * 3); fuel -= 60 / 8; }
+  const f = V.summary([head, ...pre, ...rows.slice(10)].join('\n'));
+  near(f.taxiKg, 52, 2);
+  near(f.rollKg, 68, 3);
+  const learned = V.learn([f]);
+  near(learned.moveKgMin, 10, 0.5);
+  near(learned.idleKgMin, 6, 0.5);
+
+  const thr = { lat: 40.5, lon: -3.56 }, at = (km) => ({ lat: 40.5 - km / 111.2, lon: -3.56, thr });
+  // 2 km en línea recta son 2.8 (1.5 NM) rodando, a 12 kt: 7.6 min.
+  near(P.taxiFuel({ ...at(2), learned }).kg, 76, 4);
+  near(P.taxiFuel({ ...at(2), learned, waitMin: 5 }).kg - P.taxiFuel({ ...at(2), learned }).kg, 30, 3);
+  assert.deepEqual([P.taxiFuel({ ...at(0.05), learned }).kg, P.taxiFuel({ ...at(0.05), learned }).nm], [0, 0]);
+  // Sin vuelos, el consumo por minuto del OFP; lejos o sin cabecera, su rodaje.
+  near(P.taxiFuel({ ...at(2), ofpKg: 181 }).kg, 68, 2);
+  assert.deepEqual([P.taxiFuel({ ...at(200), learned, ofpKg: 181 }).kg, P.taxiFuel({ lat: 40, lon: 0, ofpKg: 181 }).source], [181, 'ofp']);
+  assert.equal(P.taxiFuel({ lat: 40, lon: 0, thr: { name: '36R' }, learned }), null);
+
+  // La carrera se suma a lo volado, que empieza en el aire.
+  const q = { fuelKg: 5000, onGround: true, distNm: 235, routeNm: 240, gcNm: 235, learned, taxiKg: 40, cruise: null };
+  near(P.landingFuel(q).kg, 5000 - 40 - learned.rollKg - P.tripFromFlights(learned, 240, 235), 0.01);
+});
+
 test('combustible al aterrizar con vuelos grabados', () => {
   const learned = V.learn([V.summary(flightCsv())]);
   const trip = P.tripFromFlights(learned, 240);

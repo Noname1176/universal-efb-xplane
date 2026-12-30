@@ -124,7 +124,7 @@ function bench() {
       });
     }
     const page = await ctx.newPage();
-    const FUEL = ['trip', 'block'];
+    const FUEL = ['trip', 'block', 'wait'];
     const go = (name) => page.click(`.tabs [data-view="${name}"]`);
     // Cada campo está en su pestaña: el combustible, en DISPATCH.
     const field = async (name) => {
@@ -160,6 +160,7 @@ function bench() {
       }, kg),
       lw: () => page.evaluate(() => [document.querySelector('#view-landing [data-lw][aria-pressed="true"]')?.dataset.lw,
         document.querySelector('[name="mlw"]').value, document.querySelector('#view-landing [data-out="lw-mlw"]').textContent.includes('OVER')].join(' ')),
+      taxi: () => page.textContent('[data-out="taxi"]').then(Number),
       // Aeropuerto, pista y combustible en uso, en pantalla y en lo guardado.
       read: () => page.evaluate((v) => {
         const fuel = v === 'landing' ? 'trip' : 'block';
@@ -348,6 +349,19 @@ const cases = {
     await a.setMlw('');
     await look('est 45800 false');
     return [a, b, 'LEBL 24R 1800', note];
+  },
+  'TAXI FUEL: el WAIT de una tablet cuenta en las dos': async ({ sim, tablet }) => {
+    const ofp = { ...OFP, origin: { ...OFP.origin, plan_rwy: '36R' } };
+    const s = await sim(), a = await tablet('takeoff', { ofp }), b = await tablet('takeoff');
+    await a.open(s.port); await b.open(s.port);
+    await sleep(1500);
+    const before = [await a.taxi(), await b.taxi()];
+    await b.type('wait', '4');
+    await sleep(1500);
+    const after = [await a.taxi(), await b.taxi()];
+    // 300 kg en 20 min son 15 kg/min: 60 más por 4 min parado.
+    const good = before[0] > 100 && before[0] === before[1] && after.every((x) => Math.abs(x - before[0] - 60) <= 1);
+    return [a, b, 'LEMD 36R 9200', good ? '' : `TAXI ${before} y después ${after}`];
   },
   'Al volver de otra aplicación se reconecta en el momento': async ({ sim, wifi, tablet }) => {
     const s = await sim('--crucero'), w = await wifi(s), a = await tablet('landing', { saved: LDG }), b = await tablet('landing');

@@ -254,6 +254,10 @@ std::string to_json(const Airport &a, double distance_nm) {
             first = false;
             out += "{\"name\":";
             json_append_string(out, e.name);
+            out += ",\"lat\":";
+            json_append_number(out, e.lat, 6);
+            out += ",\"lon\":";
+            json_append_number(out, e.lon, 6);
             out += ",\"headingTrue\":";
             json_append_number(out, e.heading_true, 1);
             out += ",\"toraM\":";

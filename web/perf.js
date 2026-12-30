@@ -511,10 +511,29 @@
     return nm;
   }
 
+  // Lo que falta por gastar hasta la cabecera: la distancia que queda, a 12 kt
+  // constantes, más los minutos al ralentí de espera que escriba el piloto. `thr` es la
+  // cabecera elegida; en línea recta se queda corto, y se añade un 40 %.
+  // El consumo por minuto sale de los vuelos grabados o, sin ellos, del rodaje del
+  // OFP. Sin cabecera cerca vale el rodaje del OFP tal cual. null si no se sabe.
+  const TAXI = { kt: 12, detour: 1.4, onRunwayNm: 0.08, maxNm: 8, ofpMin: 20 };
+  function taxiFuel({ lat, lon, thr, waitMin, learned, ofpKg, ofpMin }) {
+    const rate = (...v) => v.find((x) => x > 0);
+    const byOfp = ofpKg / (ofpMin > 0 ? ofpMin : TAXI.ofpMin);
+    const move = rate(learned?.moveKgMin, learned?.idleKgMin, byOfp);
+    const idle = rate(learned?.idleKgMin, move);
+    const waitKg = Math.max(0, waitMin || 0) * (idle || 0);
+    const direct = thr ? distanceNm(lat, lon, thr.lat, thr.lon) : NaN;
+    if (!move || !(direct < TAXI.maxNm)) return ofpKg >= 0 ? { kg: ofpKg + waitKg, nm: NaN, source: 'ofp' } : null;
+    const nm = direct < TAXI.onRunwayNm ? 0 : direct * TAXI.detour;
+    const min = nm / TAXI.kt * 60;
+    return { kg: min * move + waitKg, nm, min, kt: TAXI.kt, move, idle, source: move === byOfp ? 'ofpRate' : 'flown' };
+  }
+
   // Combustible que quedará al aterrizar y de dónde sale el dato.
   // q: fuelKg, onGround, elevFt, destElevFt, distNm (en línea recta al destino),
   // cruise (de burnMeter), learned (de flights.js), tripKg y tripByPilot (si lo
-  // ha escrito el piloto), taxiKg, gcNm y routeNm (del OFP: línea recta y ruta) y
+  // ha escrito el piloto), taxiKg (de taxiFuel), gcNm y routeNm (del OFP: línea recta y ruta) y
   // flownNm y takeoffFuelKg (del plugin, desde el despegue). Con fmsNm (lo que
   // queda por la ruta del FMS) no hacen falta ni la ruta del OFP ni el rodeo medio.
   function landingFuel(q) {
@@ -531,8 +550,9 @@
     };
     if (q.onGround) {
       if (q.distNm < 5) return at(q.fuelKg, 'arrived');
-      const [tripKg, source] = trip(q.distNm * 1.1);
-      const taxiKg = [source === 'plan' ? q.taxiKg : NaN, q.learned?.taxiKg, q.taxiKg].find((x) => Number.isFinite(x)) ?? 0;
+      let [tripKg, source] = trip(q.distNm * 1.1);
+      if (source === 'flown') tripKg += q.learned.rollKg || 0;  // lo grabado empieza en el aire
+      const taxiKg = [q.taxiKg, q.learned?.taxiKg].find((x) => Number.isFinite(x)) ?? 0;
       return tripKg > 0 ? at(q.fuelKg - taxiKg - tripKg, source) : at(q.fuelKg, 'none');
     }
     if (!Number.isFinite(q.distNm)) return at(q.fuelKg, 'none');
@@ -568,7 +588,7 @@
   }
 
   const api = {
-    distanceNm, burnMeter, landingFuel, landNow, tripFromFlights, fmsLeftNm,
+    distanceNm, burnMeter, taxiFuel, landingFuel, landNow, tripFromFlights, fmsLeftNm,
     pressureAltitudeFt, isaTempC, atmosphere, windComponents, category, family,
     aircraftModel, computeTakeoff, computeLanding, thrustOptions, parseThrust, takeoffTrim,
   };

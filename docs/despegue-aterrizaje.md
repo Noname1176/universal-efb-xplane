@@ -194,8 +194,8 @@ todos, se añade con el mismo formato en `web/mlw.csv` y se pasa
 
 ### Cómo se estima el combustible al llegar
 
-- **En tierra**: FOB − rodaje − combustible de la ruta. Manda el TRIP FUEL
-  escrito a mano, si MANUAL está en uso; si no, el TRIP FUEL y el rodaje de SimBrief;
+- **En tierra**: FOB − rodaje que falta (TAXI, ver abajo) − combustible de la ruta.
+  Manda el TRIP FUEL escrito a mano, si MANUAL está en uso; si no, el de SimBrief;
   y sin plan para ese aeropuerto, lo que gastó este avión en sus vuelos grabados.
   Debajo de los pesos pone de dónde sale. A menos de 5 NM del aeropuerto elegido se
   usa el FOB, porque ya ha llegado.
@@ -242,6 +242,22 @@ todos, se añade con el mismo formato en `web/mlw.csv` y se pasa
   rodaje hasta un minuto después de parar. Parado con los motores en marcha
   también cuenta.
 
+### Combustible de rodaje
+
+TAXI, en DISPATCH, es lo que falta por gastar hasta la cabecera elegida en TAKEOFF:
+
+    distancia a la cabecera × 1.4 ÷ 12 kt × consumo rodando + WAIT × consumo parado
+
+- La distancia se mide en línea recta desde el avión. El 40 % por las curvas de las
+  calles de rodaje es una suposición. En la cabecera vale 0.
+- WAIT son los minutos de espera al ralentí, y es lo único que se teclea.
+- Mientras se rueda baja solo, a la vez que el FOB, y no se cuenta dos veces.
+- El consumo por minuto sale de los vuelos grabados: rodando y parado, a la salida y
+  a la llegada. Sin vuelos, se usa el rodaje del OFP entre sus minutos.
+- Si la pista elegida no está cerca del avión, vale el rodaje del OFP tal cual.
+- La carrera de despegue no es rodaje: se suma al combustible de la ruta. En un E195
+  son unos 65 kg, más que muchos rodajes.
+
 ### Aprender de los vuelos grabados
 
 `web/flights.js` lee los CSV del avión cargado (`GET /api/flights?aircraft=E195` y
@@ -250,7 +266,8 @@ por gastar a cada 5 NM de la pista. Hace la media de los 5 últimos vuelos
 completos. No cuentan los que tienen acelerado el descenso, porque el piloto
 automático no vuela igual la llegada, ni los de menos de 50 NM, los que repostan
 en vuelo o en los que se mueve el avión a otro sitio.
-El rodaje se cuenta desde la última vez que se cargó o se quitó combustible.
+El rodaje se cuenta desde la última vez que se cargó o se quitó combustible, y sin
+la carrera de despegue.
 
 ### Clima en vuelo
 
