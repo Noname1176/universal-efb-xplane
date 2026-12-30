@@ -56,13 +56,18 @@ async function layout(sim, name) {
     const bad = [];
     for (const tab of TABS) {
       await go(page, tab);
-      const r = await page.evaluate(() => {
+      const measure = () => page.evaluate(() => {
         const d = document.documentElement, view = document.querySelector('.view:not([hidden])');
         const cut = [...document.querySelectorAll('header *'), ...view.querySelectorAll('input, select, output, button, label, .tile p, .speed, .speed b, .state, .fms-row, .facts')]
           .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.name || e.dataset.out || e.textContent.slice(0, 20));
         return { k: Number(view.style.getPropertyValue('--k')), over: d.scrollHeight - innerHeight, wide: d.scrollWidth - innerWidth, cut };
       });
-      if (r.over > 0 || r.wide > 0 || r.cut.length || r.k < 1.1) bad.push(`${tab} ${JSON.stringify(r)}`);
+      const wrong = (r) => r.over > 0 || r.wide > 0 || r.cut.length || r.k < 1.1;
+      let r = await measure();
+      // Si justo ha cambiado un texto (en vuelo, al medir el consumo), la página
+      // ajusta la letra en menos de 0,4 s.
+      if (wrong(r)) { await sleep(600); r = await measure(); }
+      if (wrong(r)) bad.push(`${tab} ${JSON.stringify(r)}`);
     }
     check(!bad.length, `${sim.name}, ${name}, ${units}`, bad.join('; '));
   }

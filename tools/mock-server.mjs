@@ -30,7 +30,7 @@ const types = { '.html': 'text/html', '.csv': 'text/csv', '.js': 'text/javascrip
 const rw = (name, headingTrue, toraM, ldaM = toraM, widthM = 60) => ({ name, headingTrue, toraM, ldaM, widthM, surface: 1 });
 const airports = {
   LEMD: { icao: 'LEMD', name: 'Adolfo Suarez Madrid Barajas', elevFt: 1998, lat: 40.4936, lon: -3.5668,
-    runways: [rw('18L', 181.2, 3500), rw('36R', 1.2, 3500, 3100), rw('18R', 181.0, 4349, 3949), rw('36L', 1.0, 4349),
+    runways: [rw('18L', 181.2, 3500), { ...rw('36R', 1.2, 3500, 3100), lat: 40.4905, lon: -3.5592 }, rw('18R', 181.0, 4349, 3949), rw('36L', 1.0, 4349),
       rw('14L', 142.8, 3500), rw('32R', 322.8, 3500), rw('14R', 142.9, 4100, 3700), rw('32L', 322.9, 4100)] },
   LEBL: { icao: 'LEBL', name: 'Barcelona El Prat', elevFt: 13, lat: 41.2971, lon: 2.0785,
     runways: [rw('06L', 65.6, 3352), rw('24R', 245.6, 3352, 2900), rw('06R', 65.6, 2660, 2440, 45), rw('24L', 245.6, 2660, 2540, 45),

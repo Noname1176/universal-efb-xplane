@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
   <header>
@@ -96,19 +96,26 @@
             <ul class="warnings" data-out="ofp-warn"></ul>
           </fieldset>
           <fieldset>
-            <legend>Landing check</legend>
+            <legend>Taxi fuel &amp; landing check</legend>
             <div class="ldg-check">
-            <div class="row pairs">
-              <label><span>MLW (<span data-unit="w">kg</span>)</span><input name="mlw" type="number" inputmode="numeric" min="0"></label>
-              <label><span>EST. LW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="est-lw">—</output></label>
+            <div class="four">
+              <div class="row pairs">
+                <label><span>WAIT (min)</span><input name="wait" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+                <label><span>TAXI (<span data-unit="w">kg</span>)</span><output class="sum" data-out="taxi">—</output></label>
+              </div>
+              <div class="row pairs">
+                <label><span>EST. LW (<span data-unit="w">kg</span>)</span><output class="sum" data-out="est-lw">—</output></label>
+                <label><span>MLW (<span data-unit="w">kg</span>)</span><input name="mlw" type="number" inputmode="numeric" min="0"></label>
+              </div>
             </div>
             <div>
               <p class="hint" data-out="mlw-src"></p>
               <p class="hint" data-out="fuel-check"></p>
             </div>
             </div>
+            <p class="hint" data-out="taxi-src"></p>
           </fieldset>
-          <fieldset>
+          <fieldset data-out="flights-box">
             <legend>Recorded flights</legend>
             <p class="hint" data-out="flights"></p>
           </fieldset>
@@ -211,10 +218,10 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=34"></script>
-  <script src="flights.js?v=34"></script>
-  <script src="mlw.js?v=34"></script>
-  <script src="fms.js?v=34"></script>
-  <script src="app.js?v=34"></script>
+  <script src="perf.js?v=36"></script>
+  <script src="flights.js?v=36"></script>
+  <script src="mlw.js?v=36"></script>
+  <script src="fms.js?v=36"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

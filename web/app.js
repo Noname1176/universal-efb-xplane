@@ -27,6 +27,7 @@
   }
 
   let latest = null;  // último estado recibido del simulador
+  const narrow = window.matchMedia('(max-width: 1000px)');  // tablet en vertical
 
   // --- Unidades ---------------------------------------------------------------
   // Por dentro todo va en kg y hPa (también lo que se manda a la otra tablet);
@@ -478,14 +479,14 @@
     // calcula con el previsto; desde el despegue, con el de ahora, si el piloto no
     // elige otra cosa.
     function landingWeights(s, zfw) {
-      const { r, flown } = landingFuel(s);
+      const { r, flown, fmsNm } = landingFuel(s);
       const estFuelKg = r.source === 'none' ? NaN : r.kg;
       const key = s.onGround ? `gnd/${airport?.icao}` : `air/${Math.round(s.takeoffFuelKg)}`;
       const picked = lwPick?.key === key ? lwPick.mode : '';
       const mode = !Number.isFinite(estFuelKg) ? 'act' : picked || (s.onGround ? 'est' : 'act');
       const mlwKg = dispatch.mlw(s);
       const now = P.landNow({ zfwKg: zfw, fuelKg: s.fuelKg || 0, mlwKg, kgPerHour: burn.kgPerHour() });
-      return { key, mode, estFuelKg, estKg: zfw + estFuelKg, short: r.short, arrived: r.source === 'arrived', flown, mlwKg, now, icao: airport?.icao, onGround: s.onGround };
+      return { key, mode, estFuelKg, estKg: zfw + estFuelKg, short: r.short, arrived: r.source === 'arrived', flown, fmsNm, mlwKg, now, icao: airport?.icao, onGround: s.onGround };
     }
 
     function showLandingWeights(zfw) {
@@ -530,12 +531,12 @@
         destElevFt: airport?.elevFt,
         distNm: airport ? P.distanceNm(s.lat, s.lon, airport.lat, airport.lon) : NaN,
         cruise: burn.cruise(), learned: flights.profile, tripKg: v.tripByPilot || o ? v.trip : NaN, tripByPilot: v.tripByPilot,
-        taxiKg: o?.taxi, gcNm: o?.gcNm, routeNm: o?.routeNm, fmsNm,
+        taxiKg: taxiNow(s)?.kg, gcNm: o?.gcNm, routeNm: o?.routeNm, fmsNm,
         flownNm: num(s.flownNm), takeoffFuelKg: num(s.takeoffFuelKg),
       };
       const r = P.landingFuel(q);
       // Antes de salir, lo que quedaría si se gasta como en los vuelos grabados.
-      const flown = s.onGround && r.source === 'plan' && !v.tripByPilot && q.learned ? P.landingFuel({ ...q, tripKg: NaN, taxiKg: NaN }) : null;
+      const flown = s.onGround && r.source === 'plan' && !v.tripByPilot && q.learned ? P.landingFuel({ ...q, tripKg: NaN }) : null;
       const left = `Est. landing fuel ${fmtW(r.kg)} ${units.w}, `;
       const acf = s.aircraft || 'aircraft';
       out('ldg-src').textContent = r.short ? 'NOT ENOUGH FUEL to reach this airport with these figures.' : {
@@ -548,7 +549,7 @@
       }[r.source];
       if (fmsNm && ['flown', 'measured'].includes(r.source)) out('ldg-src').textContent += ` ${fmt(fmsNm)} NM to go on the FMS route.`;
       out('ldg-src').classList.toggle('bad', r.short);
-      return { r, flown: flown?.source === 'flown' ? flown : null };
+      return { r, flown: flown?.source === 'flown' ? flown : null, fmsNm };
     }
 
     function applyOfp(o) {
@@ -698,6 +699,8 @@
       snapshot: collect,
       result: () => result,
       lw: () => lw,
+      // Cabecera elegida, para medir lo que falta de rodaje.
+      runway: () => airport?.runways.find((r) => r.name === f.rwy.value),
       restore(v) {
         setQnhLimits();
         f.qnh.value = toUi('qnh', v.qnh);
@@ -744,12 +747,13 @@
     let source = 'manual';
     let mlwSet = {};  // MLW escrito por el piloto, en kg, por tipo de avión
     function collect() {
-      const v = { source, ofp: sb.ofp, mlw: mlwSet };
+      const v = { source, ofp: sb.ofp, mlw: mlwSet, wait: f.wait.value };
       for (const k of FIELDS) v[k] = Number.isFinite(read(k)) ? String(Math.round(read(k))) : '';
       return v;
     }
     function put(data) {
       for (const k of FIELDS) show(k, data[k]);
+      f.wait.value = data.wait ?? '';
       sb.ofp = reviveOfp(data.ofp);
       mlwSet = data.mlw && typeof data.mlw === 'object' ? { ...data.mlw } : {};
       source = data.source === 'simbrief' && sb.ofp ? 'simbrief' : 'manual';
@@ -841,8 +845,23 @@
       button('load').disabled = loading || !ready || !s?.valid || !s.onGround || s.gsKt > 1;
       renderOrigin(s);
       renderComparison(o, s, v);
+      renderTaxi(s);
       renderLanding(o, s);
       renderFlights(o, s);
+    }
+
+    const taxiDistance = (nm) => (nm >= 0.54 ? `${fmt(nm * 1.852, 1)} km / ${fmt(nm, 1)} NM` : `${fmt(Math.round(nm * 185.2) * 10)} m / ${fmt(Math.round(nm * 60.76) * 100)} ft`);
+
+    // Lo que falta por gastar hasta despegar. Baja solo mientras se rueda.
+    function renderTaxi(s) {
+      const t = taxiNow(s), rwy = panels.find((p) => p.kind === 'takeoff')?.runway()?.name;
+      out('taxi').textContent = fmtW(t?.kg);
+      const rate = (kg) => `${fmt(wOut(kg), 1)} ${units.w}/min`;
+      const from = t?.source === 'flown' ? `your recorded ${s.aircraft} flights` : 'the SimBrief taxi fuel';
+      out('taxi-src').textContent = !s?.valid || !s.onGround ? 'Only before takeoff.'
+        : !t ? 'Choose the runway on TAKEOFF, near the aircraft, and load the OFP or fly once.'
+          : t.source === 'ofp' ? 'From the SimBrief plan: the TAKEOFF runway is not near the aircraft.'
+            : `${t.nm ? `${taxiDistance(t.nm)} to runway ${rwy}: ${fmt(t.min)} min at ${t.kt} kt, ${rate(t.move)}` : `At runway ${rwy}`}. Waiting: ${rate(t.idle)}. From ${from}.`;
     }
 
     // MLW del avión y si el combustible alcanza hasta el aeropuerto de LANDING.
@@ -936,7 +955,10 @@
       }
       const parts = [`${acf}, ${p.count} flight${p.count > 1 ? 's' : ''}: descent and arrival burn ${withUnit(p.arrival.kg)} in ${fmt(p.arrival.nm)} NM.`];
       if (o && o.routeNm > 0) {
-        const trip = P.tripFromFlights(p, o.routeNm, o.gcNm);
+        // Antes de salir, con las millas del FMS si las hay, como LANDING CHECK.
+        const lw = panels.find((x) => x.kind === 'landing')?.lw();
+        const byFms = lw?.onGround && lw.icao === o.dest && lw.fmsNm > 0;
+        const trip = (byFms ? P.tripFromFlights(p, lw.fmsNm, NaN) : P.tripFromFlights(p, o.routeNm, o.gcNm)) + (p.rollKg || 0);
         parts.push(`Trip fuel for this route: ${withUnit(trip)}. SimBrief: ${withUnit(o.trip)}.`);
         el.classList.toggle('warn', trip > 1.1 * o.trip);
       }
@@ -979,7 +1001,7 @@
 
     try { f.sbuser.value = localStorage.getItem(SB_USER) || ''; } catch {}
     form.addEventListener('submit', (e) => e.preventDefault());
-    form.addEventListener('input', (e) => { if (FIELDS.includes(e.target.name)) changed(); });
+    form.addEventListener('input', (e) => { if (FIELDS.includes(e.target.name) || e.target.name === 'wait') changed(); });
     // Al salir de la casilla, no a cada cifra: a medio escribir no es un peso.
     f.mlw.addEventListener('change', () => {
       const acf = latest?.aircraft, kg = read('mlw');
@@ -996,10 +1018,16 @@
     button('use-manual').addEventListener('click', () => use('manual'));
     button('load').addEventListener('click', loadAircraft);
 
+    // En apaisado, los vuelos grabados van en la columna del medio, que tiene sitio.
+    const placeFlights = () => root.querySelector(`.col:nth-child(${narrow.matches ? 3 : 2})`).append(out('flights-box'));
+    narrow.addEventListener('change', placeFlights);
+    placeFlights();
+
     let lastRender = 0;
     return {
       kind,
       values,
+      waitMin: () => num(f.wait.value) || 0,
       mlw,
       render,
       snapshot: collect,
@@ -1092,7 +1120,6 @@
   // --- FMS ---------------------------------------------------------------------
   // Lo que el piloto teclea en el FMS, en orden. Al tocar una línea se marca
   // como tecleada; si el valor cambia después, sale en ámbar.
-  const narrow = window.matchMedia('(max-width: 1000px)');
   let marks = {};
   let fmsHtml = '';
   function renderFms() {
@@ -1163,7 +1190,7 @@
       block: kg(fu.plan_ramp), toFuel: kg(fu.plan_takeoff), ldgFuel: kg(fu.plan_landing),
       route: str(d.general?.route), crzFt: Number(d.general?.initial_altitude), ci: str(d.general?.costindex),
       altn: str((Array.isArray(d.alternate) ? d.alternate[0] : d.alternate)?.icao_code),
-      trip: kg(fu.enroute_burn), taxi: kg(fu.taxi), reserve: kg(fu.alternate_burn || 0) + kg(fu.reserve),
+      trip: kg(fu.enroute_burn), taxi: kg(fu.taxi), taxiMin: Number(d.times?.taxi_out) >= 60 ? Number(d.times.taxi_out) / 60 : NaN, reserve: kg(fu.alternate_burn || 0) + kg(fu.reserve),
       origLat: Number(d.origin?.pos_lat), origLon: Number(d.origin?.pos_long),
       gcNm: Number(d.general?.gc_distance), routeNm: Number(d.general?.route_distance),
     };
@@ -1198,6 +1225,18 @@
     }
   }
 
+  // Combustible hasta la cabecera elegida en TAKEOFF. El del OFP solo vale en el
+  // aeropuerto de salida.
+  function taxiNow(s) {
+    if (!s?.valid || !s.onGround) return null;
+    const o = sb.ofp, away = o ? P.distanceNm(s.lat, s.lon, o.origLat, o.origLon) > 8 : true;
+    return P.taxiFuel({
+      lat: s.lat, lon: s.lon, thr: panels.find((p) => p.kind === 'takeoff')?.runway(),
+      waitMin: dispatch.waitMin(), learned: flights.profile,
+      ofpKg: away ? NaN : o.taxi, ofpMin: o?.taxiMin,
+    });
+  }
+
   let panels = [];      // TAKEOFF y LANDING
   let dispatch = null;
   const inputPages = () => [dispatch, ...panels].filter(Boolean);
@@ -1226,12 +1265,24 @@
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------
+  const CONNECT_MS = 5000, SILENT_MS = 3000;
   let ws = null;
   let retryMs = 500;
-  let lastMsg = 0;
+  let lastMsg = 0;  // último dato, o cuándo se empezó a conectar
   let retryTimer = null;
 
+  // Suelta la conexión sin esperar al otro lado: con la wifi caída, el cierre y
+  // los intentos a medias pueden tardar minutos.
+  function drop() {
+    if (!ws) return;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    ws.close();
+    ws = null;
+  }
+
   function connect() {
+    drop();
+    lastMsg = Date.now();
     clearTimeout(retryTimer);
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = new URL('ws', `${proto}//${location.host}/`);
@@ -1263,25 +1314,28 @@
       render(msg);
     };
     ws.onclose = () => { ws = null; scheduleRetry(); };
-    ws.onerror = () => { if (ws) ws.close(); };
   }
 
   function scheduleRetry() {
     setStatus('offline', `Offline, retrying in ${Math.ceil(retryMs / 1000)} s`);
+    clearTimeout(retryTimer);
     retryTimer = setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 5000);
   }
 
-  // Si dejan de llegar datos (wifi caído sin cierre limpio), forzar reconexión.
+  // Si dejan de llegar datos (wifi caído sin cierre limpio) o la conexión no
+  // llega a abrirse, empezar otra.
   setInterval(() => {
-    if (ws && ws.readyState === WebSocket.OPEN && lastMsg && Date.now() - lastMsg > 3000) {
-      ws.close();
+    if (ws && Date.now() - lastMsg > (ws.readyState === WebSocket.OPEN ? SILENT_MS : CONNECT_MS)) {
+      drop();
+      scheduleRetry();
     }
   }, 1000);
 
-  // Al volver a la app (tablet bloqueada o en segundo plano), reconectar ya.
+  // Al volver de otra aplicación, Android ha podido congelar la página y la
+  // conexión ya no sirve aunque parezca abierta. Llegan 10 datos por segundo.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !ws) {
+    if (document.visibilityState === 'visible' && (!ws || Date.now() - lastMsg > 1000)) {
       retryMs = 500;
       connect();
     }

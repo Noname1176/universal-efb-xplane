@@ -69,9 +69,10 @@ function bench() {
   // Wifi de una tablet: un puerto propio hacia el simulador que se puede cortar.
   async function wifi(s) {
     const sockets = new Set();
-    let up = true;
+    let up = true, mute = false;
     const server = createServer((tab) => {
       if (!up) return tab.destroy();
+      if (mute) { sockets.add(tab); tab.on('error', () => {}); return; }
       const plugin = connect(s.port, '127.0.0.1');
       for (const x of [tab, plugin]) {
         sockets.add(x);
@@ -84,7 +85,9 @@ function bench() {
     const port = await listen(server);
     const cut = () => { up = false; for (const x of sockets) x.destroy(); };
     opened.push(() => { cut(); server.close(); });
-    return { port, cut, back() { up = true; } };
+    // Sin cobertura: nada se cierra, pero nada contesta. Lo abierto ya no vuelve.
+    const hang = () => { mute = true; for (const x of sockets) { x.unpipe(); x.pause(); } };
+    return { port, cut, hang, back() { up = true; mute = false; } };
   }
 
   // Una tablet en la pestaña `view`.
@@ -121,7 +124,7 @@ function bench() {
       });
     }
     const page = await ctx.newPage();
-    const FUEL = ['trip', 'block'];
+    const FUEL = ['trip', 'block', 'wait'];
     const go = (name) => page.click(`.tabs [data-view="${name}"]`);
     // Cada campo está en su pestaña: el combustible, en DISPATCH.
     const field = async (name) => {
@@ -137,6 +140,15 @@ function bench() {
       async pick(name, value) { await (await field(name)).selectOption(value); await sleep(700); },
       async useManual() { await go('dispatch'); await page.click('[data-action="use-manual"]'); await sleep(700); },
       async load() { await go('dispatch'); await page.click('[data-action="load"]'); await sleep(3000); },
+      // Le están llegando datos: en LIVE cambia algo.
+      async fresh() {
+        const live = () => page.textContent('#view-live');
+        const was = await live();
+        await sleep(600);
+        return (await page.textContent('#status')).trim() === 'Live' && await live() !== was;
+      },
+      // Vuelve de otra aplicación.
+      wake: () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
       mark: () => page.evaluate(() => { window.old = true; }),
       isOld: () => page.evaluate(() => window.old === true),
       origin: () => page.textContent('[data-out="load-origin"]'),
@@ -148,6 +160,7 @@ function bench() {
       }, kg),
       lw: () => page.evaluate(() => [document.querySelector('#view-landing [data-lw][aria-pressed="true"]')?.dataset.lw,
         document.querySelector('[name="mlw"]').value, document.querySelector('#view-landing [data-out="lw-mlw"]').textContent.includes('OVER')].join(' ')),
+      taxi: () => page.textContent('[data-out="taxi"]').then(Number),
       // Aeropuerto, pista y combustible en uso, en pantalla y en lo guardado.
       read: () => page.evaluate((v) => {
         const fuel = v === 'landing' ? 'trip' : 'block';
@@ -336,6 +349,38 @@ const cases = {
     await a.setMlw('');
     await look('est 45800 false');
     return [a, b, 'LEBL 24R 1800', note];
+  },
+  'TAXI FUEL: el WAIT de una tablet cuenta en las dos': async ({ sim, tablet }) => {
+    const ofp = { ...OFP, origin: { ...OFP.origin, plan_rwy: '36R' } };
+    const s = await sim(), a = await tablet('takeoff', { ofp }), b = await tablet('takeoff');
+    await a.open(s.port); await b.open(s.port);
+    await sleep(1500);
+    const before = [await a.taxi(), await b.taxi()];
+    await b.type('wait', '4');
+    await sleep(1500);
+    const after = [await a.taxi(), await b.taxi()];
+    // 300 kg en 20 min son 15 kg/min: 60 más por 4 min parado.
+    const good = before[0] > 100 && before[0] === before[1] && after.every((x) => Math.abs(x - before[0] - 60) <= 1);
+    return [a, b, 'LEMD 36R 9200', good ? '' : `TAXI ${before} y después ${after}`];
+  },
+  'Al volver de otra aplicación se reconecta en el momento': async ({ sim, wifi, tablet }) => {
+    const s = await sim('--crucero'), w = await wifi(s), a = await tablet('landing', { saved: LDG }), b = await tablet('landing');
+    await a.open(w.port); await b.open(s.port);
+    let note = '';
+    // Poco rato fuera, la conexión parece abierta pero está muerta. Mucho rato, hay
+    // además un intento de conexión que nadie ha contestado.
+    for (const ms of [1500, 8000]) {
+      w.hang(); await sleep(ms); w.back();
+      await a.wake(); await sleep(700);
+      if (!await a.fresh()) note ||= `sin datos nuevos tras ${ms / 1000} s fuera`;
+    }
+    return [a, b, 'LEBL 24R 1800', note];
+  },
+  'Un intento de conexión sin respuesta no se queda atascado': async ({ sim, wifi, tablet }) => {
+    const s = await sim('--crucero'), w = await wifi(s), a = await tablet('landing', { saved: LDG }), b = await tablet('landing');
+    await a.open(w.port); await b.open(s.port);
+    w.hang(); await sleep(8000); w.back(); await sleep(6000);
+    return [a, b, 'LEBL 24R 1800', await a.fresh() ? '' : 'sin datos nuevos 6 s después de volver la wifi'];
   },
   'OFP con la red lenta y el avión gastando, una sola tablet': async ({ sim, tablet }) => {
     const s = await sim('--crucero');
