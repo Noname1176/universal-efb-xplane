@@ -478,14 +478,14 @@
     // calcula con el previsto; desde el despegue, con el de ahora, si el piloto no
     // elige otra cosa.
     function landingWeights(s, zfw) {
-      const { r, flown } = landingFuel(s);
+      const { r, flown, fmsNm } = landingFuel(s);
       const estFuelKg = r.source === 'none' ? NaN : r.kg;
       const key = s.onGround ? `gnd/${airport?.icao}` : `air/${Math.round(s.takeoffFuelKg)}`;
       const picked = lwPick?.key === key ? lwPick.mode : '';
       const mode = !Number.isFinite(estFuelKg) ? 'act' : picked || (s.onGround ? 'est' : 'act');
       const mlwKg = dispatch.mlw(s);
       const now = P.landNow({ zfwKg: zfw, fuelKg: s.fuelKg || 0, mlwKg, kgPerHour: burn.kgPerHour() });
-      return { key, mode, estFuelKg, estKg: zfw + estFuelKg, short: r.short, arrived: r.source === 'arrived', flown, mlwKg, now, icao: airport?.icao, onGround: s.onGround };
+      return { key, mode, estFuelKg, estKg: zfw + estFuelKg, short: r.short, arrived: r.source === 'arrived', flown, fmsNm, mlwKg, now, icao: airport?.icao, onGround: s.onGround };
     }
 
     function showLandingWeights(zfw) {
@@ -548,7 +548,7 @@
       }[r.source];
       if (fmsNm && ['flown', 'measured'].includes(r.source)) out('ldg-src').textContent += ` ${fmt(fmsNm)} NM to go on the FMS route.`;
       out('ldg-src').classList.toggle('bad', r.short);
-      return { r, flown: flown?.source === 'flown' ? flown : null };
+      return { r, flown: flown?.source === 'flown' ? flown : null, fmsNm };
     }
 
     function applyOfp(o) {
@@ -936,7 +936,10 @@
       }
       const parts = [`${acf}, ${p.count} flight${p.count > 1 ? 's' : ''}: descent and arrival burn ${withUnit(p.arrival.kg)} in ${fmt(p.arrival.nm)} NM.`];
       if (o && o.routeNm > 0) {
-        const trip = P.tripFromFlights(p, o.routeNm, o.gcNm);
+        // Antes de salir, con las millas del FMS si las hay, como LANDING CHECK.
+        const lw = panels.find((x) => x.kind === 'landing')?.lw();
+        const byFms = lw?.onGround && lw.icao === o.dest && lw.fmsNm > 0;
+        const trip = byFms ? P.tripFromFlights(p, lw.fmsNm, NaN) : P.tripFromFlights(p, o.routeNm, o.gcNm);
         parts.push(`Trip fuel for this route: ${withUnit(trip)}. SimBrief: ${withUnit(o.trip)}.`);
         el.classList.toggle('warn', trip > 1.1 * o.trip);
       }
@@ -1226,12 +1229,24 @@
   try { showView(localStorage.getItem('efb.view') || 'live'); } catch { showView('live'); }
 
   // --- Conexión con reconexión automática --------------------------------
+  const CONNECT_MS = 5000, SILENT_MS = 3000;
   let ws = null;
   let retryMs = 500;
-  let lastMsg = 0;
+  let lastMsg = 0;  // último dato, o cuándo se empezó a conectar
   let retryTimer = null;
 
+  // Suelta la conexión sin esperar al otro lado: con la wifi caída, el cierre y
+  // los intentos a medias pueden tardar minutos.
+  function drop() {
+    if (!ws) return;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    ws.close();
+    ws = null;
+  }
+
   function connect() {
+    drop();
+    lastMsg = Date.now();
     clearTimeout(retryTimer);
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = new URL('ws', `${proto}//${location.host}/`);
@@ -1263,25 +1278,28 @@
       render(msg);
     };
     ws.onclose = () => { ws = null; scheduleRetry(); };
-    ws.onerror = () => { if (ws) ws.close(); };
   }
 
   function scheduleRetry() {
     setStatus('offline', `Offline, retrying in ${Math.ceil(retryMs / 1000)} s`);
+    clearTimeout(retryTimer);
     retryTimer = setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 5000);
   }
 
-  // Si dejan de llegar datos (wifi caído sin cierre limpio), forzar reconexión.
+  // Si dejan de llegar datos (wifi caído sin cierre limpio) o la conexión no
+  // llega a abrirse, empezar otra.
   setInterval(() => {
-    if (ws && ws.readyState === WebSocket.OPEN && lastMsg && Date.now() - lastMsg > 3000) {
-      ws.close();
+    if (ws && Date.now() - lastMsg > (ws.readyState === WebSocket.OPEN ? SILENT_MS : CONNECT_MS)) {
+      drop();
+      scheduleRetry();
     }
   }, 1000);
 
-  // Al volver a la app (tablet bloqueada o en segundo plano), reconectar ya.
+  // Al volver de otra aplicación, Android ha podido congelar la página y la
+  // conexión ya no sirve aunque parezca abierta. Llegan 10 datos por segundo.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !ws) {
+    if (document.visibilityState === 'visible' && (!ws || Date.now() - lastMsg > 1000)) {
       retryMs = 500;
       connect();
     }

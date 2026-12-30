@@ -34,7 +34,8 @@ si el avión está en tierra o en vuelo.
 3. Abre esa dirección en Chrome en la tablet. Arriba a la derecha verás
    **En vivo** en verde cuando llegan datos. El botón ⛶ pone la pantalla completa.
 
-Si se cae la wifi o reinicias X-Plane, la página se reconecta sola.
+Si se cae la wifi, reinicias X-Plane o vuelves de otra aplicación de la tablet, la
+página se reconecta sola en unos segundos.
 
 ## Probar sin X-Plane
 
