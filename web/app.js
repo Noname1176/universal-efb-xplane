@@ -731,7 +731,8 @@
   // --- DISPATCH ----------------------------------------------------------------
   // Carga y combustible. Lo de SimBrief y lo escrito a mano van en apartados
   // distintos y no se mezclan. Un solo botón elige qué está en uso: SIMBRIEF y
-  // MANUAL además lo cargan en el avión; X-PLANE se queda con lo que ya lleva.
+  // MANUAL lo cargan en el avión; X-PLANE deja o vuelve a poner la carga que puso
+  // el propio avión, que el plugin guarda antes de cambiarla.
   function DispatchPanel() {
     const kind = 'dispatch';
     const root = $('view-dispatch');
@@ -796,15 +797,17 @@
       render();
     }
     function changed() { showLoad(''); shared.save(true); refresh(); }
-    // Elegir X-PLANE no toca el avión. Los otros dos, además de quedar en uso, se
-    // cargan si se puede.
+    // Si la carga que lleva el avión la ha puesto este EFB.
+    const isOurs = (s) => !!s && Math.abs(s.payloadKg - (s.ownPayloadKg ?? NaN)) <= 2;
+
+    // Lo elegido queda en uso y, si se puede, se carga.
     function use(name) {
       source = name;
       picked = true;
       changed();
       const s = latest, v = values();
-      if (name === 'xplane') showLoad('Aircraft load kept.', 'good');
-      else if (!Number.isFinite(v.payload) || !Number.isFinite(v.block)) showLoad('In use, but nothing loaded: enter PAX, CARGO and FUEL TO LOAD.', 'warn');
+      if (name === 'xplane' && s?.valid && !isOurs(s)) showLoad('Aircraft load kept.', 'good');
+      else if (name !== 'xplane' && !Number.isFinite(v.payload + v.block)) showLoad('In use, but nothing loaded: enter PAX, CARGO and FUEL TO LOAD.', 'warn');
       else if (!s?.valid) showLoad('In use, but not loaded: no connection to the simulator.', 'warn');
       else if (!s.onGround || s.gsKt > 1) showLoad('In use, but not loaded: the aircraft must be stopped on the ground.', 'warn');
       else loadAircraft();
@@ -827,7 +830,10 @@
       if (Number.isFinite(now) && own !== undefined) {
         text = `Payload in X-Plane: ${withUnit(now)}, `;
         if (own === null) text += 'not set by this EFB.';
-        else if (Math.abs(now - own) < 2) { text += 'set by this EFB.'; cls = 'good'; }
+        else if (isOurs(s)) {
+          text += `set by this EFB.${Number.isFinite(s.keptPayloadKg) ? ` LOAD X-PLANE puts back ${withUnit(s.keptPayloadKg)}.` : ''}`;
+          cls = 'good';
+        }
         else {
           text += `changed outside this EFB (${sign(now - own)} ${units.w} since we loaded ${withUnit(own)}).`;
           cls = 'warn';
@@ -860,7 +866,7 @@
       // En uso, pero el avión lleva otra carga. Si la hemos puesto nosotros, el
       // combustible no cuenta, porque baja solo. En vuelo ya no se puede cargar.
       const near = (a, b, tol) => Math.abs(a - b) <= tol;
-      const ours = !!s && near(s.payloadKg, s.ownPayloadKg ?? NaN, 2);
+      const ours = isOurs(s);
       const inAircraft = !!s && near(s.payloadKg, v.payload, 20) && (ours || near(s.fuelKg, v.block, 100));
       const pending = !loading && !!s?.valid && s.onGround && source !== 'xplane' && !inAircraft;
       out('load-values').textContent = ready
@@ -868,7 +874,7 @@
         : source === 'manual' ? 'MANUAL: enter PAX, CARGO and FUEL TO LOAD' : 'X-PLANE: no connection';
       // Todos en reposo hasta que se pulsa uno. LOADED solo mientras sea verdad: si
       // otro programa cambia la carga, o se vuelve a cargar el avión, vuelve a LOAD.
-      const lit = picked && (source === 'xplane' || loading || !s?.valid || (ours && inAircraft));
+      const lit = picked && (loading || !s?.valid || (source === 'xplane' ? !ours : ours && inAircraft));
       for (const b of picks) {
         const on = lit && b.dataset.load === source;
         b.setAttribute('aria-pressed', on);
@@ -1001,13 +1007,13 @@
     // Manda a X-Plane la carga y el combustible en uso, y luego enseña lo que ha
     // quedado cargado de verdad: el avión puede tener su propia lógica.
     async function loadAircraft() {
-      const v = values();
-      const payload = Math.round(v.payload), fuel = Math.round(v.block);
+      const v = values(), restore = source === 'xplane';
+      const payload = Math.round(restore ? latest.keptPayloadKg : v.payload), fuel = Math.round(restore ? latest.keptFuelKg : v.block);
       loading = true;
       render();
       showLoad('Loading…');
       try {
-        const res = await fetch(`api/load?payloadKg=${payload}&fuelKg=${fuel}`, { method: 'POST', headers: { 'X-EFB': '1' } });
+        const res = await fetch(`api/load?${restore ? 'restore=1' : `payloadKg=${payload}&fuelKg=${fuel}`}`, { method: 'POST', headers: { 'X-EFB': '1' } });
         const r = await res.json();
         if (r.error) {
           showLoad({

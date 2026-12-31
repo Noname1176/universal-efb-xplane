@@ -147,10 +147,30 @@ enum class LoadPhase { Idle, Requested, Written, Done };
 std::mutex g_load_mutex;
 std::condition_variable g_load_cv;
 LoadPhase g_load_phase = LoadPhase::Idle;
+bool g_load_restore = false;
 double g_load_payload = 0.0, g_load_fuel = 0.0;
 Clock::time_point g_load_written;
 LoadResult g_load_result;
-double g_own_payload = kNaN;  // main thread only
+
+// Main thread only. g_kept is the load the aircraft, or its own tablet, had
+// before ours replaced it: the EFB can switch between the two.
+struct KeptLoad {
+    double payload = kNaN, fuel = kNaN;
+    float stations[kStations] = {}, tanks[kTanks] = {};
+};
+double g_own_payload = kNaN;
+KeptLoad g_kept;
+
+KeptLoad current_load(const SimSnapshot &s) {
+    KeptLoad k;
+    k.payload = s.payload_kg;
+    k.fuel = s.fuel_kg;
+    std::copy(s.stations_kg.begin(), s.stations_kg.end(), k.stations);
+    if (g_refs.tanks) XPLMGetDatavf(g_refs.tanks, k.tanks, 0, kTanks);
+    return k;
+}
+
+bool load_is_ours(const SimSnapshot &s) { return std::fabs(s.payload_kg - g_own_payload) < 2.0; }
 
 LoadResult write_load(const SimSnapshot &s, double payload, double fuel) {
     LoadResult r;
@@ -194,13 +214,47 @@ LoadResult write_load(const SimSnapshot &s, double payload, double fuel) {
     return r;
 }
 
+LoadResult write_kept_load(const SimSnapshot &s) {
+    LoadResult r;
+    if (!load_is_ours(s) || !std::isfinite(g_kept.payload)) return r;
+    if (!s.on_ground || s.gs_kt > 1.0) {
+        r.error = "not_stopped";
+        return r;
+    }
+    if (!g_refs.payload.ref || !XPLMCanWriteDataRef(g_refs.payload.ref) || !g_refs.tanks ||
+        !XPLMCanWriteDataRef(g_refs.tanks)) {
+        r.error = "unsupported";
+        return r;
+    }
+    double sum = 0.0;
+    for (float m : g_kept.stations) sum += m;
+    if (g_refs.stations && XPLMCanWriteDataRef(g_refs.stations) && std::fabs(sum - g_kept.payload) < 2.0) {
+        // X-Plane works out m_fixed and the CG from the stations.
+        XPLMSetDatavf(g_refs.stations, g_kept.stations, 0, kStations);
+    } else {
+        XPLMSetDataf(g_refs.payload.ref, static_cast<float>(g_kept.payload));
+    }
+    XPLMSetDatavf(g_refs.tanks, g_kept.tanks, 0, kTanks);
+    g_own_payload = kNaN;
+    g_kept = {};
+    return r;
+}
+
 void load_step(const SimSnapshot &s) {
     std::lock_guard<std::mutex> lock(g_load_mutex);
     if (g_load_phase == LoadPhase::Requested) {
-        g_load_result = write_load(s, g_load_payload, g_load_fuel);
+        if (g_load_restore) {
+            g_load_result = write_kept_load(s);
+        } else {
+            const KeptLoad before = load_is_ours(s) ? g_kept : current_load(s);
+            g_load_result = write_load(s, g_load_payload, g_load_fuel);
+            if (g_load_result.error.empty()) {
+                g_kept = before;
+                g_own_payload = g_load_payload;
+            }
+        }
         g_load_written = Clock::now();
         g_load_phase = g_load_result.error.empty() ? LoadPhase::Written : LoadPhase::Done;
-        if (g_load_phase == LoadPhase::Written) g_own_payload = g_load_payload;
     } else if (g_load_phase == LoadPhase::Written && Clock::now() - g_load_written >= kSettle) {
         g_load_result.payload_kg = s.payload_kg;
         g_load_result.fuel_kg = s.fuel_kg;
@@ -209,14 +263,9 @@ void load_step(const SimSnapshot &s) {
     if (g_load_phase == LoadPhase::Done) g_load_cv.notify_all();
 }
 
-}  // namespace
-
-LoadResult sim_load(double payload_kg, double fuel_kg) {
+// Leaves the request for the main thread and waits for it.
+LoadResult request_load(bool restore, double payload_kg, double fuel_kg) {
     LoadResult r;
-    if (!std::isfinite(payload_kg) || !std::isfinite(fuel_kg) || payload_kg < 0 || fuel_kg < 0) {
-        r.error = "bad_value";
-        return r;
-    }
     if (!sim_data_latest().valid) {
         r.error = "not_ready";
         return r;
@@ -226,6 +275,7 @@ LoadResult sim_load(double payload_kg, double fuel_kg) {
         r.error = "busy";
         return r;
     }
+    g_load_restore = restore;
     g_load_payload = payload_kg;
     g_load_fuel = fuel_kg;
     g_load_phase = LoadPhase::Requested;
@@ -238,7 +288,23 @@ LoadResult sim_load(double payload_kg, double fuel_kg) {
     return r;
 }
 
-void sim_data_aircraft_loaded() { g_own_payload = kNaN; }
+}  // namespace
+
+LoadResult sim_load(double payload_kg, double fuel_kg) {
+    if (!std::isfinite(payload_kg) || !std::isfinite(fuel_kg) || payload_kg < 0 || fuel_kg < 0) {
+        LoadResult r;
+        r.error = "bad_value";
+        return r;
+    }
+    return request_load(false, payload_kg, fuel_kg);
+}
+
+LoadResult sim_restore_load() { return request_load(true, 0.0, 0.0); }
+
+void sim_data_aircraft_loaded() {
+    g_own_payload = kNaN;
+    g_kept = {};
+}
 
 void sim_data_init() {
     g_refs.sim_time = find_ref("sim/time/total_running_time_sec");
@@ -316,6 +382,8 @@ void sim_data_update() {
     s.payload_kg = read(g_refs.payload);
     if (g_refs.stations) XPLMGetDatavf(g_refs.stations, s.stations_kg.data(), 0, kStations);
     s.own_payload_kg = g_own_payload;  // before load_step, so both change in the same update
+    s.kept_payload_kg = g_kept.payload;
+    s.kept_fuel_kg = g_kept.fuel;
     s.cg_mac_pct = read(g_refs.cg_mac);
     if (!(s.cg_mac_pct > 0.0 && s.cg_mac_pct < 60.0)) s.cg_mac_pct = kNaN;
     s.on_ground = read(g_refs.on_ground, 0.0) != 0.0;
@@ -416,6 +484,8 @@ std::string to_json(const SimSnapshot &s) {
     num("fuelKg", s.fuel_kg, 2);  // decimals: tablets measure the burn from it
     num("payloadKg", s.payload_kg, 1);
     num("ownPayloadKg", s.own_payload_kg, 1);
+    num("keptPayloadKg", s.kept_payload_kg, 1);
+    num("keptFuelKg", s.kept_fuel_kg, 1);
     num("cgMac", s.cg_mac_pct, 1);
     out += ",\"onGround\":";
     out += s.on_ground ? "true" : "false";

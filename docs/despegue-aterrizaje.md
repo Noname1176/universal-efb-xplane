@@ -74,9 +74,10 @@ reposo; el que se pulsa se enciende con su color, dice LOADED en vez de LOAD, y 
 otro vuelve a reposo. Encima salen las cifras en uso.
 
 - **LOAD SIMBRIEF AIRCRAFT** (azul): carga en el avión lo del OFP.
-- **LOAD X-PLANE AIRCRAFT** (verde): se queda con la carga que ya lleva el avión,
-  por ejemplo la que puso su propia tablet. No cambia nada en X-Plane, y la
-  diferencia con SimBrief se enseña pero no se marca. Sin OFP es el de serie.
+- **LOAD X-PLANE AIRCRAFT** (verde): la carga del propio avión, por ejemplo la que
+  puso su tablet. Si es la que lleva, no cambia nada. Si el EFB la había
+  cambiado, la vuelve a poner, así que se puede pasar de una a otra. La diferencia
+  con SimBrief se enseña pero no se marca. Sin OFP es el de serie.
 - **LOAD MANUAL AIRCRAFT** (naranja, en MANUAL ENTRY): carga lo escrito a mano.
 
 Al cargar un OFP nuevo se usan sus datos, pero **no se toca el avión** hasta pulsar
@@ -94,6 +95,11 @@ nada si se pasa del MTOW, de la carga máxima o de la capacidad de los depósito
 - Un segundo después se lee lo que hay de verdad y se avisa si no coincide:
   algunos aviones llevan su propia carga y pueden deshacer la nuestra.
 - Ruta: `POST /api/load?payloadKg=&fuelKg=` con la cabecera `X-EFB`.
+- Antes de poner su carga, el plugin guarda la que lleva el avión si no es suya:
+  kilos por estación y combustible por depósito (`keptPayloadKg`, `keptFuelKg`).
+  Vale la última: cada LOAD PLANE sustituye a la anterior. `POST /api/load?restore=1`
+  la devuelve escribiendo en `m_stations`, y así vuelve también el CG. Se olvida
+  al cargar otra vez el avión en X-Plane.
 - La tablet propia de algunos aviones (LOAD PLANE en la del E195 de X-Crafts)
   escribe en el mismo sitio y manda la última que se pulsa. Debajo del botón se
   dice quién ha puesto la carga que hay: este EFB, otro programa después de

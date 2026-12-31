@@ -345,6 +345,13 @@ const cases = {
     await fetch(`http://127.0.0.1:${s.port}/mock/payload?kg=29293`, { method: 'POST' });
     await sleep(2500);
     await look('ninguno', '29293 kg, changed outside this EFB', true);
+    // Se puede pasar de una a otra; X-PLANE devuelve la última que puso el avión.
+    await b.load('simbrief');
+    await look('LOADED SIMBRIEF AIRCRAFT', 'set by this EFB. LOAD X-PLANE puts back 29293 kg', false);
+    await a.load('xplane');
+    await look('LOADED X-PLANE AIRCRAFT', '29293 kg, not set by this EFB', false);
+    await a.load('simbrief');
+    await look('LOADED SIMBRIEF AIRCRAFT', 'set by this EFB. LOAD X-PLANE puts back 29293 kg', false);
     return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
   },
   'Plugin nuevo con la página abierta: se recarga sola': async ({ sim, tablet }) => {
