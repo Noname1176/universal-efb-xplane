@@ -288,6 +288,7 @@ body:not([data-view="live"]) footer { display: none; }
 .load .state { color: var(--src); letter-spacing: 0; }
 .dispatch .inputs .pick { margin-top: calc(7 * var(--u)); align-items: stretch; }
 .dispatch .inputs .pick button { flex: 1 1 0; min-width: 0; padding: 3px 4px; white-space: normal; line-height: 1.15; font-weight: 700; }
+.pick .verb { display: block; }
 .nb { white-space: nowrap; }
 .dispatch .inputs [data-load][aria-pressed="true"] { background: var(--src); border-color: var(--src); color: #06202e; font-weight: 700; opacity: 1; }
 .dispatch .facts { grid-template-columns: auto 1fr; gap: calc(2.5 * var(--u)) 12px; margin: calc(6 * var(--u)) 0 0; }

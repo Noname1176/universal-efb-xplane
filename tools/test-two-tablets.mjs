@@ -140,8 +140,8 @@ function bench() {
       async pick(name, value) { await (await field(name)).selectOption(value); await sleep(700); },
       async useManual() { await go('dispatch'); await page.click('[data-load="manual"]'); await sleep(700); },
       async load(k = 'simbrief') { await go('dispatch'); await page.click(`[data-load="${k}"]`); await sleep(3000); },
-      // Botón de carga encendido.
-      picked: () => page.evaluate(() => [...document.querySelectorAll('[data-load][aria-pressed="true"]')].map((b) => b.dataset.load).join('+') || 'ninguno'),
+      // Lo que dice el botón de carga encendido.
+      picked: () => page.evaluate(() => [...document.querySelectorAll('[data-load][aria-pressed="true"]')].map((b) => b.textContent).join('+') || 'ninguno'),
       // Le están llegando datos: en LIVE cambia algo.
       async fresh() {
         const live = () => page.textContent('#view-live');
@@ -338,9 +338,13 @@ const cases = {
     await sleep(2500);
     await look('ninguno', '29293 kg, not set by this EFB', true);
     await b.load('xplane');
-    await look('xplane', '29293 kg, not set by this EFB', false);
+    await look('LOADED X-PLANE AIRCRAFT', '29293 kg, not set by this EFB', false);
     await a.load('simbrief');
-    await look('simbrief', '29000 kg, set by this EFB', false);
+    await look('LOADED SIMBRIEF AIRCRAFT', '29000 kg, set by this EFB', false);
+    // La tablet del avión pone otra carga: ya no es la de SimBrief.
+    await fetch(`http://127.0.0.1:${s.port}/mock/payload?kg=29293`, { method: 'POST' });
+    await sleep(2500);
+    await look('ninguno', '29293 kg, changed outside this EFB', true);
     return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
   },
   'Plugin nuevo con la página abierta: se recarga sola': async ({ sim, tablet }) => {

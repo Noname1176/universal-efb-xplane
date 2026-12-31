@@ -70,8 +70,8 @@ colores distintos y no se mezclan:
   TRIP FUEL vacío (AUTO) deja que lo calcule la EFB.
 
 **LOAD AIRCRAFT**: un solo botón elige la carga. Al principio están todos en
-reposo; el que se pulsa se enciende con su color y el otro vuelve a reposo. Encima
-salen las cifras en uso.
+reposo; el que se pulsa se enciende con su color, dice LOADED en vez de LOAD, y el
+otro vuelve a reposo. Encima salen las cifras en uso.
 
 - **LOAD SIMBRIEF AIRCRAFT** (azul): carga en el avión lo del OFP.
 - **LOAD X-PLANE AIRCRAFT** (verde): se queda con la carga que ya lleva el avión,
@@ -80,8 +80,9 @@ salen las cifras en uso.
 - **LOAD MANUAL AIRCRAFT** (naranja, en MANUAL ENTRY): carga lo escrito a mano.
 
 Al cargar un OFP nuevo se usan sus datos, pero **no se toca el avión** hasta pulsar
-el botón: los botones vuelven a reposo y sale NOT LOADED YET. También vuelven a
-reposo al cargar otra vez el avión en X-Plane, si la carga era del EFB. Escribir a
+el botón: los botones vuelven a reposo y sale NOT LOADED YET. SIMBRIEF y MANUAL
+también vuelven a reposo si la tablet del avión cambia la carga, o al cargar otra
+vez el avión en X-Plane, para que LOADED sea siempre verdad. Escribir a
 mano no cambia el que está en uso. Lo mismo dicen IN USE y NOT IN USE en cada
 apartado; ONLY TRIP FUEL IN USE es cuando de ahí solo sale el TRIP FUEL.
 
