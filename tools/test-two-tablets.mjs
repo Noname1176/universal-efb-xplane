@@ -138,8 +138,10 @@ function bench() {
       async leave() { await page.goto('about:blank'); },
       async type(name, value) { const f = await field(name); await f.fill(value); await f.press('Tab'); await sleep(700); },
       async pick(name, value) { await (await field(name)).selectOption(value); await sleep(700); },
-      async useManual() { await go('dispatch'); await page.click('[data-action="use-manual"]'); await sleep(700); },
-      async load() { await go('dispatch'); await page.click('[data-action="load"]'); await sleep(3000); },
+      async useManual() { await go('dispatch'); await page.click('[data-load="manual"]'); await sleep(700); },
+      async load(k = 'simbrief') { await go('dispatch'); await page.click(`[data-load="${k}"]`); await sleep(3000); },
+      // Botón de carga encendido.
+      picked: () => page.evaluate(() => [...document.querySelectorAll('[data-load][aria-pressed="true"]')].map((b) => b.dataset.load).join('+') || 'ninguno'),
       // Le están llegando datos: en LIVE cambia algo.
       async fresh() {
         const live = () => page.textContent('#view-live');
@@ -151,6 +153,7 @@ function bench() {
       wake: () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
       mark: () => page.evaluate(() => { window.old = true; }),
       isOld: () => page.evaluate(() => window.old === true),
+      warnings: () => page.textContent('[data-out="ofp-warn"]'),
       origin: () => page.textContent('[data-out="load-origin"]'),
       // Botón marcado en LANDING, MLW y si sobra peso para aterrizar ahora.
       pickLw: (k) => page.evaluate((k) => document.querySelector(`#view-landing [data-lw="${k}"]`).click(), k),
@@ -318,6 +321,26 @@ const cases = {
     await look('29014 kg, changed outside this EFB (+14 kg since we loaded 29000 kg)');
     await b.load();
     await look('29000 kg, set by this EFB');
+    return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
+  },
+  'Carga: SIMBRIEF la pone en el avión, X-PLANE se queda con la que hay': async ({ sim, tablet }) => {
+    const s = await sim(), a = await tablet('takeoff', { ofp: OFP }), b = await tablet('takeoff');
+    await a.open(s.port); await b.open(s.port);
+    const seen = [];
+    const look = async (want, origin, warned) => {
+      for (const [name, t] of [['A', a], ['B', b]]) {
+        const got = [await t.picked(), await t.origin(), (await t.warnings()).includes('Loaded payload differs')];
+        if (got[0] !== want || !got[1].includes(origin) || got[2] !== warned) seen.push(`${name}: ${got.join(' / ')} en vez de ${want} / ${origin} / ${warned}`);
+      }
+    };
+    // Con el OFP recién cargado no se enciende nada ni se toca el avión.
+    await fetch(`http://127.0.0.1:${s.port}/mock/payload?kg=29293`, { method: 'POST' });
+    await sleep(2500);
+    await look('ninguno', '29293 kg, not set by this EFB', true);
+    await b.load('xplane');
+    await look('xplane', '29293 kg, not set by this EFB', false);
+    await a.load('simbrief');
+    await look('simbrief', '29000 kg, set by this EFB', false);
     return [a, b, 'LEMD 36L 9200', seen.join(' | ')];
   },
   'Plugin nuevo con la página abierta: se recarga sola': async ({ sim, tablet }) => {

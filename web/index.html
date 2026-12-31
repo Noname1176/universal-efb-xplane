@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>EFB Universal</title>
-  <link rel="stylesheet" href="style.css?v=36">
+  <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
   <header>
@@ -59,7 +59,10 @@
             </div>
             <p class="hint" data-out="ofp-info"></p>
             <dl class="facts" data-out="sb-values"></dl>
-            <button type="button" class="use" data-action="use-simbrief">USE SIMBRIEF VALUES</button>
+          </fieldset>
+          <fieldset>
+            <legend>Recorded flights</legend>
+            <p class="hint" data-out="flights"></p>
           </fieldset>
         </div>
 
@@ -76,13 +79,16 @@
               <label><span>FUEL TO LOAD (<span data-unit="w">kg</span>)</span><input name="block" type="number" inputmode="numeric" min="0"></label>
               <label><span>TRIP FUEL (<span data-unit="w">kg</span>)</span><input name="trip" type="number" inputmode="numeric" min="0" placeholder="AUTO"></label>
             </div>
-            <button type="button" class="use" data-action="use-manual">USE MANUAL VALUES</button>
+            <button type="button" class="use" data-load="manual" aria-pressed="false">LOAD MANUAL AIRCRAFT</button>
           </fieldset>
 
           <fieldset class="load">
             <legend>Load aircraft</legend>
             <p class="state" data-out="load-values"></p>
-            <button type="button" data-action="load" class="primary">LOAD AIRCRAFT</button>
+            <div class="row pick">
+              <button type="button" data-load="simbrief" aria-pressed="false">LOAD SIMBRIEF AIRCRAFT</button>
+              <button type="button" data-load="xplane" aria-pressed="false">LOAD <span class="nb">X-PLANE</span> AIRCRAFT</button>
+            </div>
             <p class="hint" data-out="load-info" role="status"></p>
             <p class="hint" data-out="load-origin"></p>
           </fieldset>
@@ -114,10 +120,6 @@
             </div>
             </div>
             <p class="hint" data-out="taxi-src"></p>
-          </fieldset>
-          <fieldset data-out="flights-box">
-            <legend>Recorded flights</legend>
-            <p class="hint" data-out="flights"></p>
           </fieldset>
         </div>
       </form>
@@ -218,10 +220,10 @@
 
   <footer>Unofficial project, not affiliated with Laminar Research. Not for real-world navigation.</footer>
 
-  <script src="perf.js?v=36"></script>
-  <script src="flights.js?v=36"></script>
-  <script src="mlw.js?v=36"></script>
-  <script src="fms.js?v=36"></script>
-  <script src="app.js?v=36"></script>
+  <script src="perf.js?v=37"></script>
+  <script src="flights.js?v=37"></script>
+  <script src="mlw.js?v=37"></script>
+  <script src="fms.js?v=37"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
