@@ -38,6 +38,8 @@ struct SimSnapshot {
     double fuel_kg = 0.0;         // total fuel on board
     double payload_kg = 0.0;      // m_fixed: people, cargo
     double own_payload_kg = 0.0;  // payload this EFB last loaded into this aircraft. NaN when none
+    double kept_payload_kg = 0.0;  // what the aircraft had before that, to put it back. NaN when none
+    double kept_fuel_kg = 0.0;
     std::array<float, kStations> stations_kg{};  // how the payload is shared out
     double cg_mac_pct = 0.0;      // centre of gravity, % MAC. NaN when unknown
     bool on_ground = false;
@@ -63,7 +65,7 @@ struct SimSnapshot {
 // Must be called from X-Plane's main thread (plugin callbacks).
 void sim_data_init();
 void sim_data_update();
-void sim_data_aircraft_loaded();  // the user's aircraft was (re)loaded: forgets own_payload_kg
+void sim_data_aircraft_loaded();  // the user's aircraft was (re)loaded: forgets what the EFB loaded
 
 // Result of loading the aircraft. error is empty when the weights were
 // written; payload_kg and fuel_kg are what the sim has a moment later, which
@@ -79,6 +81,11 @@ struct LoadResult {
 // Asks the main thread to load the aircraft and waits for the result. Call it
 // from any thread except X-Plane's main one.
 LoadResult sim_load(double payload_kg, double fuel_kg);
+
+// Same, but puts back the payload and fuel the aircraft had before the EFB
+// loaded it, each kilo in the same station and tank. Does nothing if the load
+// is already the aircraft's.
+LoadResult sim_restore_load();
 
 // Great-circle distance.
 double distance_nm(double lat1, double lon1, double lat2, double lon2);

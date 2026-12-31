@@ -117,9 +117,9 @@ bool server_start(const std::string &web_root, int port) {
         res.set_content(to_json(fms_route_latest()), "application/json");
     });
 
-    // Loads the aircraft: POST /api/load?payloadKg=10500&fuelKg=4880. The
-    // X-EFB header stops other web sites open on the tablet from using it:
-    // browsers do not let them add it.
+    // Loads the aircraft: POST /api/load?payloadKg=10500&fuelKg=4880, or
+    // ?restore=1 to put back what it had before. The X-EFB header stops other
+    // web sites open on the tablet from using it: browsers do not let them add it.
     svr->Post("/api/load", [](const httplib::Request &req, httplib::Response &res) {
         res.set_header("Cache-Control", "no-store");
         if (!req.has_header("X-EFB")) {
@@ -132,7 +132,9 @@ bool server_start(const std::string &web_root, int port) {
             const double d = std::strtod(v.c_str(), &end);
             return v.empty() || *end ? std::numeric_limits<double>::quiet_NaN() : d;
         };
-        const LoadResult r = sim_load(number("payloadKg"), number("fuelKg"));
+        const LoadResult r = req.get_param_value("restore") == "1"
+                                 ? sim_restore_load()
+                                 : sim_load(number("payloadKg"), number("fuelKg"));
         std::string out = "{\"error\":";
         json_append_string(out, r.error);
         out += ",\"limitKg\":";
