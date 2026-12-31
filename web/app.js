@@ -730,8 +730,8 @@
 
   // --- DISPATCH ----------------------------------------------------------------
   // Carga y combustible. Lo de SimBrief y lo escrito a mano van en apartados
-  // distintos y no se mezclan: el piloto elige cuál está en uso, y eso es lo que
-  // carga LOAD AIRCRAFT y el TRIP FUEL que usa LANDING.
+  // distintos y no se mezclan. Un solo botón elige qué está en uso: SIMBRIEF y
+  // MANUAL además lo cargan en el avión; X-PLANE se queda con lo que ya lleva.
   function DispatchPanel() {
     const kind = 'dispatch';
     const root = $('view-dispatch');
@@ -740,14 +740,16 @@
     const out = (name) => root.querySelector(`[data-out="${name}"]`);
     const button = (name) => root.querySelector(`[data-action="${name}"]`);
     const FIELDS = ['pax', 'cargo', 'block', 'trip'];
-    const NAMES = { simbrief: 'SIMBRIEF', manual: 'MANUAL' };
+    const NAMES = { simbrief: 'SIMBRIEF', xplane: 'X-PLANE', manual: 'MANUAL' };
+    const picks = [...root.querySelectorAll('[data-load]')];
     const read = (k) => (f[k].value === '' ? NaN : wIn(num(f[k].value)));
     const show = (k, kg) => { f[k].value = Number.isFinite(num(kg)) ? String(Math.round(wOut(num(kg)))) : ''; };
 
-    let source = 'manual';
+    let source = 'xplane';
+    let picked = false;  // el piloto ha pulsado su botón
     let mlwSet = {};  // MLW escrito por el piloto, en kg, por tipo de avión
     function collect() {
-      const v = { source, ofp: sb.ofp, mlw: mlwSet, wait: f.wait.value };
+      const v = { source, picked, ofp: sb.ofp, mlw: mlwSet, wait: f.wait.value };
       for (const k of FIELDS) v[k] = Number.isFinite(read(k)) ? String(Math.round(read(k))) : '';
       return v;
     }
@@ -756,7 +758,8 @@
       f.wait.value = data.wait ?? '';
       sb.ofp = reviveOfp(data.ofp);
       mlwSet = data.mlw && typeof data.mlw === 'object' ? { ...data.mlw } : {};
-      source = data.source === 'simbrief' && sb.ofp ? 'simbrief' : 'manual';
+      source = data.source === 'manual' || (data.source === 'simbrief' && sb.ofp) ? data.source : 'xplane';
+      picked = data.picked === true && data.source === source;
     }
     put(store.get(saveKey(kind)));
     const shared = sharedInputs(kind, { collect, apply(data) {
@@ -770,17 +773,22 @@
     const officialMlw = (s) => window.EFBMlw?.find(s?.aircraft, s?.acf?.mtowKg, mlwLists.official, mlwLists.own) || null;
     const mlw = (s) => (mlwSet[s?.aircraft] > 0 ? Number(mlwSet[s.aircraft]) : officialMlw(s)?.kg ?? NaN);
 
-    // Lo que está en uso, en kg; NaN en lo que falte. Sin TRIP FUEL a mano vale el
-    // de SimBrief, pero sin mandar sobre lo que gastaron los vuelos grabados.
+    // Lo que está en uso, en kg; NaN en lo que falte. El TRIP FUEL a mano vale con
+    // MANUAL, o con X-PLANE si no hay OFP; si no, el de SimBrief, pero sin mandar
+    // sobre lo que gastaron los vuelos grabados.
     function values() {
-      const v = source === 'simbrief'
-        ? { pax: sb.ofp.pax, cargo: sb.ofp.cargo, block: sb.ofp.block, trip: NaN }
-        : Object.fromEntries(FIELDS.map((k) => [k, read(k)]));
-      const tripByPilot = v.trip > 0;
-      if (!tripByPilot) v.trip = sb.ofp ? sb.ofp.trip : NaN;
-      const payload = Number.isFinite(v.pax) || Number.isFinite(v.cargo) ? (v.pax || 0) + (v.cargo || 0) : NaN;
-      return { ...v, payload, source, tripByPilot };
+      const typed = source === 'manual' || (source === 'xplane' && !sb.ofp) ? read('trip') : NaN;
+      const tripByPilot = typed > 0;
+      const trip = tripByPilot ? typed : sb.ofp ? sb.ofp.trip : NaN;
+      const s = latest?.valid ? latest : null;
+      const [payload, block] = {
+        simbrief: () => [sum(sb.ofp.pax, sb.ofp.cargo), sb.ofp.block],
+        manual: () => [sum(read('pax'), read('cargo')), read('block')],
+        xplane: () => [num(s?.payloadKg), num(s?.fuelKg)],
+      }[source]();
+      return { payload, block, trip, source, tripByPilot };
     }
+    const sum = (pax, cargo) => (Number.isFinite(pax) || Number.isFinite(cargo) ? (pax || 0) + (cargo || 0) : NaN);
 
     // Repinta esta pestaña y recalcula las que usan estos datos.
     function refresh() {
@@ -788,7 +796,19 @@
       render();
     }
     function changed() { showLoad(''); shared.save(true); refresh(); }
-    function use(name) { source = name; changed(); }
+    // Elegir X-PLANE no toca el avión. Los otros dos, además de quedar en uso, se
+    // cargan si se puede.
+    function use(name) {
+      source = name;
+      picked = true;
+      changed();
+      const s = latest, v = values();
+      if (name === 'xplane') showLoad('Aircraft load kept.', 'good');
+      else if (!Number.isFinite(v.payload) || !Number.isFinite(v.block)) showLoad('In use, but nothing loaded: enter PAX, CARGO and FUEL TO LOAD.', 'warn');
+      else if (!s?.valid) showLoad('In use, but not loaded: no connection to the simulator.', 'warn');
+      else if (!s.onGround || s.gsKt > 1) showLoad('In use, but not loaded: the aircraft must be stopped on the ground.', 'warn');
+      else loadAircraft();
+    }
 
     let loading = false;
     function showLoad(text, cls = '') {
@@ -821,10 +841,10 @@
     function render() {
       const o = sb.ofp, s = latest, v = values();
       root.dataset.source = source;
-      out('sb-state').textContent = source === 'simbrief' ? 'IN USE' : 'NOT IN USE';
-      out('manual-state').textContent = source === 'manual' ? 'IN USE' : 'NOT IN USE';
-      button('use-simbrief').disabled = !o || source === 'simbrief';
-      button('use-manual').disabled = source === 'manual';
+      const trip = v.tripByPilot ? 'manual' : o ? 'simbrief' : '';
+      const state = (name) => (source === name ? 'IN USE' : trip === name ? 'ONLY TRIP FUEL IN USE' : 'NOT IN USE');
+      out('sb-state').textContent = state('simbrief');
+      out('manual-state').textContent = state('manual');
 
       const when = o && Number.isFinite(o.generated) ? new Date(o.generated).toISOString().slice(5, 16).replace('T', ' ') + 'Z' : '';
       out('ofp-info').textContent = sb.status ||
@@ -834,15 +854,24 @@
         ['EST ZFW', o.zfw], ['EST TOW', o.tow], ['EST LW', o.ldw],
       ].map(([k, kg]) => `<dt>${k}</dt><dd>${esc(withUnit(kg))}</dd>`).join('');
 
-      const mPax = read('pax'), mCargo = read('cargo');
-      out('payload').textContent = Number.isFinite(mPax) || Number.isFinite(mCargo) ? fmtW((mPax || 0) + (mCargo || 0)) : '—';
+      out('payload').textContent = fmtW(sum(read('pax'), read('cargo')));
 
       const ready = Number.isFinite(v.payload) && Number.isFinite(v.block);
+      // En uso, pero el avión lleva otra carga. Si la hemos puesto nosotros, el
+      // combustible no cuenta, porque baja solo. En vuelo ya no se puede cargar.
+      const near = (a, b, tol) => Math.abs(a - b) <= tol;
+      const inAircraft = !!s && near(s.payloadKg, v.payload, 20) && (near(s.payloadKg, s.ownPayloadKg ?? NaN, 2) || near(s.fuelKg, v.block, 100));
+      const pending = !loading && !!s?.valid && s.onGround && source !== 'xplane' && !inAircraft;
       out('load-values').textContent = ready
-        ? `${NAMES[source]}: payload ${withUnit(v.payload)}, fuel ${withUnit(v.block)}`
-        : 'MANUAL: enter PAX, CARGO and FUEL TO LOAD';
-      button('load').textContent = `LOAD ${NAMES[source]} VALUES`;
-      button('load').disabled = loading || !ready || !s?.valid || !s.onGround || s.gsKt > 1;
+        ? `${NAMES[source]}: payload ${withUnit(v.payload)}, fuel ${withUnit(v.block)}${pending && s.gsKt <= 1 ? '. NOT LOADED YET' : ''}`
+        : source === 'manual' ? 'MANUAL: enter PAX, CARGO and FUEL TO LOAD' : 'X-PLANE: no connection';
+      // Todos en reposo hasta que se pulsa uno, y otra vez al volver a cargar el
+      // avión en X-Plane, que pierde la carga que le pusimos.
+      const lit = picked && (source === 'xplane' || loading || s?.ownPayloadKg !== null);
+      for (const b of picks) {
+        b.setAttribute('aria-pressed', lit && b.dataset.load === source);
+        b.disabled = loading || (b.dataset.load === 'simbrief' && !o);
+      }
       renderOrigin(s);
       renderComparison(o, s, v);
       renderTaxi(s);
@@ -917,10 +946,11 @@
         // del origen, en cualquier sitio en tierra.
         const fromOrig = have ? P.distanceNm(s.lat, s.lon, o.origLat, o.origLon) : NaN;
         const atOrig = !!s?.onGround && !(fromOrig > 5);
-        const oewGap = have ? Math.abs(gw - fuel - payload - o.oew) : 0;
+        // Con X-PLANE en uso, el piloto ha aceptado la carga que lleva el avión.
+        const oewGap = source === 'xplane' ? Infinity : have ? Math.abs(gw - fuel - payload - o.oew) : 0;
         const rows = [
           ['OEW', o.oew, gw - fuel - payload, Infinity],
-          ['PAYLOAD', o.payload, payload, 100],
+          ['PAYLOAD', o.payload, payload, source === 'xplane' ? Infinity : 100],
           ['ZFW', o.zfw, gw - fuel, oewGap + 100],
           ['BLOCK / FOB', o.block, fuel, atOrig ? 100 : Infinity],
           ['RAMP / GW', o.ramp, gw, atOrig ? oewGap + 150 : Infinity],
@@ -1014,14 +1044,7 @@
       changed();
     });
     button('ofp').addEventListener('click', () => loadOfp(f.sbuser.value, true));
-    button('use-simbrief').addEventListener('click', () => use('simbrief'));
-    button('use-manual').addEventListener('click', () => use('manual'));
-    button('load').addEventListener('click', loadAircraft);
-
-    // En apaisado, los vuelos grabados van en la columna del medio, que tiene sitio.
-    const placeFlights = () => root.querySelector(`.col:nth-child(${narrow.matches ? 3 : 2})`).append(out('flights-box'));
-    narrow.addEventListener('change', placeFlights);
-    placeFlights();
+    for (const b of picks) b.addEventListener('click', () => use(b.dataset.load));
 
     let lastRender = 0;
     return {
@@ -1037,7 +1060,8 @@
       // OFP recién descargado y aplicado, o borrado: pasa a estar en uso.
       setOfp(o) {
         sb.ofp = o;
-        source = o ? 'simbrief' : 'manual';
+        source = o ? 'simbrief' : 'xplane';
+        picked = false;
         changed();
       },
       onState() {
