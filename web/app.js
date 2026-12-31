@@ -860,16 +860,19 @@
       // En uso, pero el avión lleva otra carga. Si la hemos puesto nosotros, el
       // combustible no cuenta, porque baja solo. En vuelo ya no se puede cargar.
       const near = (a, b, tol) => Math.abs(a - b) <= tol;
-      const inAircraft = !!s && near(s.payloadKg, v.payload, 20) && (near(s.payloadKg, s.ownPayloadKg ?? NaN, 2) || near(s.fuelKg, v.block, 100));
+      const ours = !!s && near(s.payloadKg, s.ownPayloadKg ?? NaN, 2);
+      const inAircraft = !!s && near(s.payloadKg, v.payload, 20) && (ours || near(s.fuelKg, v.block, 100));
       const pending = !loading && !!s?.valid && s.onGround && source !== 'xplane' && !inAircraft;
       out('load-values').textContent = ready
         ? `${NAMES[source]}: payload ${withUnit(v.payload)}, fuel ${withUnit(v.block)}${pending && s.gsKt <= 1 ? '. NOT LOADED YET' : ''}`
         : source === 'manual' ? 'MANUAL: enter PAX, CARGO and FUEL TO LOAD' : 'X-PLANE: no connection';
-      // Todos en reposo hasta que se pulsa uno, y otra vez al volver a cargar el
-      // avión en X-Plane, que pierde la carga que le pusimos.
-      const lit = picked && (source === 'xplane' || loading || s?.ownPayloadKg !== null);
+      // Todos en reposo hasta que se pulsa uno. LOADED solo mientras sea verdad: si
+      // otro programa cambia la carga, o se vuelve a cargar el avión, vuelve a LOAD.
+      const lit = picked && (source === 'xplane' || loading || !s?.valid || (ours && inAircraft));
       for (const b of picks) {
-        b.setAttribute('aria-pressed', lit && b.dataset.load === source);
+        const on = lit && b.dataset.load === source;
+        b.setAttribute('aria-pressed', on);
+        b.querySelector('.verb').textContent = !on ? 'LOAD' : loading ? 'LOADING' : 'LOADED';
         b.disabled = loading || (b.dataset.load === 'simbrief' && !o);
       }
       renderOrigin(s);
